@@ -36,7 +36,7 @@ function App() {
 
   async function refreshWorkspace() {
     const [historyResponse, statsResponse] = await Promise.all([
-      fetch('/api/scans?limit=20'),
+      fetch('/api/scans?limit=100'),
       fetch('/api/dashboard')
     ])
     if (historyResponse.ok) {
