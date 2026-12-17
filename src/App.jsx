@@ -31,7 +31,7 @@ function App() {
   }), [history])
 
   function saveHistory(item) {
-    const next = [item, ...readHistory().filter(old => old.normalized !== item.normalized)].slice(0, 8)
+    const next = [item, ...history.filter(old => old.normalized !== item.normalized)].slice(0, 8)
     localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
     setHistory(next)
   }
