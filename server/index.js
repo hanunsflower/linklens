@@ -72,7 +72,7 @@ async function initializeDatabase() {
     );
     CREATE TABLE IF NOT EXISTS scans (
       id BIGSERIAL PRIMARY KEY,
-      user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       normalized_url TEXT NOT NULL,
       host TEXT NOT NULL,
       risk VARCHAR(16) NOT NULL CHECK (risk IN ('Low', 'Moderate', 'High')),
@@ -101,7 +101,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return res.status(400).json({ error: 'Enter a valid email address.' })
   }
-  if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
     return res.status(400).json({ error: 'Password must be between 8 and 72 characters.' })
   }
   try {
