@@ -37,7 +37,7 @@ Requirements: Node.js 20+ and PostgreSQL.
    ```
 5. Open the Vite development URL. Vite proxies `/api` requests to the backend at `http://localhost:4000`.
 
-The API creates the required tables and indexes at startup. The canonical SQL is in `database/schema.sql`.
+The API creates the required tables and indexes at startup. The canonical SQL is in `database/schema.sql`. To run the complete stack locally with Docker, use `docker compose up --build` and open `http://localhost:4000`. The compose file uses sample local-only credentials; replace them before exposing any environment beyond your machine.
 
 ## API
 | Method | Endpoint | Authentication | Purpose |
