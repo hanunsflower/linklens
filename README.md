@@ -15,6 +15,14 @@ LinkLens is a full-stack security-awareness application for inspecting suspiciou
 - Dockerfile and Docker Compose for a repeatable local full-stack environment.
 - Automated analyzer tests and a GitHub Actions build pipeline.
 
+## Workspace pages
+
+- `/dashboard` — personal scan metrics and recent activity.
+- `/analyzer` — URL inspection, detailed findings, and optional AI explanation.
+- `/history` — searchable personal scan history and CSV export.
+- `/learn` — phishing-awareness and safe-link guidance.
+- `/settings` — profile details, password changes, data controls, and sign-out.
+
 ## Technology stack
 
 | Layer | Technology |
