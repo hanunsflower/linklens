@@ -8,16 +8,14 @@ function getHost(url) {
 function isIp(host) {
   return /^(\d{1,3}\.){3}\d{1,3}$/.test(host) || /^\[[\da-f:]+\]$/i.test(host)
 }
-function registeredDomain(host) {
-  const parts = host.split('.')
-  return parts.length <= 2 ? host : parts.slice(-2).join('.')
-}
-
 /**
  * Transparent heuristic URL inspection. This does not fetch the target or
  * consult reputation feeds; it only evaluates the URL string supplied.
  */
 export function analyzeUrl(input) {
+  if (typeof input !== 'string' || input.trim().length === 0 || input.length > 2048) {
+    return { valid: false, error: 'Enter a web address containing between 1 and 2048 characters.' }
+  }
   const raw = input.trim()
   let url
   try {
@@ -52,7 +50,7 @@ export function analyzeUrl(input) {
   add('length', 'URL length', raw.length > 120 ? 'warning' : 'pass',
     raw.length > 120 ? `The URL is unusually long (${raw.length} characters), which can obscure its destination.` : `URL length is ${raw.length} characters.`,
     raw.length > 120 ? 10 : 0, 'Expand shortened links cautiously and inspect the destination before opening.')
-  const at = url.href.includes('@')
+  const at = Boolean(url.username || url.password)
   add('at-symbol', 'Misleading @ symbol', at ? 'danger' : 'pass',
     at ? 'An @ symbol appears in the URL. Text before it may be interpreted as user information, not the destination host.' : 'No @ symbol was detected in the URL.',
     at ? 18 : 0, 'Inspect the actual hostname shown by the browser before proceeding.')
@@ -60,10 +58,19 @@ export function analyzeUrl(input) {
   add('shortener', 'Known URL shortener', shortened ? 'warning' : 'pass',
     shortened ? 'This host belongs to a commonly used URL-shortening service, which hides the final destination.' : 'The host is not in this tool’s small list of common URL shorteners.',
     shortened ? 10 : 0, 'Use a trusted link-expansion service or verify the destination with the sender.')
-  const brand = BRAND_BAIT.find(b => full.includes(b) && !host.endsWith(b + '.com') && !host.endsWith(b + '.net') && !host.includes(b + '.'))
+  const domainLabel = labels.length > 1 ? labels[labels.length - 2] : host
+  const brand = BRAND_BAIT.find(b => full.includes(b) && !domainLabel.includes(b))
   add('brand', 'Brand impersonation clues', brand ? 'warning' : 'pass',
     brand ? `The URL contains the brand-like term “${brand}” outside an obvious matching brand domain. This may be impersonation bait.` : 'No obvious brand-name mismatch was detected by this simple pattern check.',
     brand ? 14 : 0, 'Check the exact registered domain; a brand name elsewhere in the URL is not proof of affiliation.')
+  const hasCredentials = Boolean(url.username || url.password)
+  add('credentials', 'Embedded URL credentials', hasCredentials ? 'danger' : 'pass',
+    hasCredentials ? 'The URL embeds a username or password before the hostname. This can disguise the real destination.' : 'No embedded username or password was detected.',
+    hasCredentials ? 20 : 0, 'Do not trust links that place text before the @ symbol; inspect the hostname carefully.')
+  const nonstandardPort = Boolean(url.port && !['80', '443'].includes(url.port))
+  add('port', 'Non-standard network port', nonstandardPort ? 'warning' : 'pass',
+    nonstandardPort ? `The URL specifies port ${url.port}, which is less common for ordinary public websites.` : 'No unusual explicit network port was detected.',
+    nonstandardPort ? 8 : 0, 'Only continue if you recognize why the destination uses a custom port.')
   const punycode = host.includes('xn--')
   add('punycode', 'Internationalized domain encoding', punycode ? 'warning' : 'pass',
     punycode ? 'The hostname contains Punycode. Some internationalized domains can visually resemble other domains.' : 'No Punycode label was detected.',
