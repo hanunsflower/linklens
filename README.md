@@ -33,7 +33,7 @@ LinkLens is a full-stack security-awareness application for inspecting suspiciou
 | Authentication | bcryptjs, JWT, HTTP-only cookies |
 | Security | Helmet, express-rate-limit, parameterized SQL |
 | Optional AI | Google Gemini API |
-| Testing / CI | Node.js test runner, GitHub Actions |
+| Testing / CI | ESLint, Node.js test runner, GitHub Actions |
 | Deployment | Render web service + external PostgreSQL provider |
 
 ## Architecture
@@ -125,6 +125,7 @@ Run the analyzer tests and production build:
 
 ```bash
 npm run check:server
+npm run lint
 npm test
 npm run build
 ```
