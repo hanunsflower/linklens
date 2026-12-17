@@ -139,7 +139,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
 app.post('/api/auth/login', authLimiter, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   const password = req.body?.password
-  if (!email || typeof password !== 'string') return res.status(400).json({ error: 'Enter your email and password.' })
+  if (!email || typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72) return res.status(400).json({ error: 'Enter your email and a valid password.' })
   try {
     const { rows } = await pool.query('SELECT id, email, password_hash, created_at FROM users WHERE email = $1', [email])
     const user = rows[0]
@@ -157,8 +157,8 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 app.post('/api/auth/change-password', requireAuth, authLimiter, async (req, res) => {
   const currentPassword = req.body?.currentPassword
   const newPassword = req.body?.newPassword
-  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
-      newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72) {
+  if (typeof currentPassword !== 'string' || Buffer.byteLength(currentPassword, 'utf8') > 72 ||
+      typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72) {
     return res.status(400).json({ error: 'Enter your current password and a new password between 8 and 72 characters.' })
   }
   try {
