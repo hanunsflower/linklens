@@ -1,26 +1,32 @@
-# LinkLens — Full-Stack URL Security Analyzer
+# LinkLens — Full-Stack URL Security Workspace
 
-LinkLens is a full-stack URL inspection application. Its React interface performs transparent heuristic checks on a URL string, while an Express API stores scan history in PostgreSQL.
+LinkLens is a full-stack security-awareness application for inspecting URL patterns. It combines a React dashboard, an Express API, PostgreSQL persistence, and private user workspaces.
 
-## Features
-- Ten explainable URL-pattern checks (HTTPS, IP hosts, deep subdomains, suspicious terms, long URLs, @ symbols, common shorteners, brand-like strings, Punycode, and encoded characters).
-- Indicator score with Low, Moderate, and High bands, explanations, and recommendations.
-- Persistent scan history backed by PostgreSQL, plus a copyable report.
-- REST API for health checks, creating/listing scans, and clearing scan history.
-- Responsive React dashboard served by the same Express application.
+## Product capabilities
+- Account registration and sign-in with bcrypt password hashing and signed, HTTP-only session cookies.
+- Private scan history: each account can access and delete only its own records.
+- Server-side URL analysis with 12+ explainable checks, risk scoring, recommendations, and transparent limitations.
+- Personal dashboard metrics for total scans, high-risk findings, moderate-risk findings, and unique domains.
+- Searchable scan history and CSV export.
+- Rate-limited API routes, Helmet security headers, JSON request limits, parameterized SQL, and database indexes.
+- Responsive dashboard and a dedicated sign-in / registration experience.
 
-## Tech stack
-- Frontend: React 18, Vite, JavaScript, CSS, Lucide React.
-- Backend: Node.js, Express, Helmet, express-rate-limit.
-- Database: PostgreSQL with JSONB scan-result storage.
-- Deployment: Render Blueprint (one web service and one PostgreSQL database).
+## Architecture
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | React 18, Vite, CSS | Workspace, analysis results, dashboard |
+| Backend | Node.js, Express | Authentication, URL analysis, REST API |
+| Database | PostgreSQL | Users and account-scoped scan records |
+| Security | bcryptjs, JWT, HTTP-only cookies, Helmet, express-rate-limit | Password storage, sessions, request protection |
+| Quality | Node test runner, GitHub Actions | Analyzer tests and production build verification |
+| Hosting | Render web service + external PostgreSQL | Production deployment |
 
 ## Run locally
-Requirements: Node.js 18+ and PostgreSQL.
+Requirements: Node.js 20+ and PostgreSQL.
 
 1. Create a PostgreSQL database named `linklens`.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL` to your local PostgreSQL connection string.
-3. Install and start the API:
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` and a long random `JWT_SECRET`.
+3. Install dependencies and start the backend:
    ```bash
    npm install
    npm start
@@ -29,40 +35,53 @@ Requirements: Node.js 18+ and PostgreSQL.
    ```bash
    npm run dev
    ```
-   Open the Vite URL. Its development server proxies `/api` requests to `http://localhost:4000`.
+5. Open the Vite development URL. Vite proxies `/api` requests to the backend at `http://localhost:4000`.
 
-The API creates the `scans` table and index automatically at startup. The SQL definition is also provided in `database/schema.sql`.
+The API creates the required tables and indexes at startup. The canonical SQL is in `database/schema.sql`.
 
 ## API
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/health` | API and database health |
-| GET | `/api/scans?limit=8` | Most recent scans (maximum 50) |
-| POST | `/api/analyze` | Analyze a URL on the server and persist the result |
-| DELETE | `/api/scans` | Clear stored scan history |
+| Method | Endpoint | Authentication | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Create an account |
+| POST | `/api/auth/login` | Public | Sign in |
+| GET | `/api/auth/me` | Required | Get current account |
+| POST | `/api/auth/logout` | Session cookie | Sign out |
+| POST | `/api/analyze` | Required | Analyze and save a URL |
+| GET | `/api/scans` | Required | Get the account's recent scans |
+| GET | `/api/dashboard` | Required | Get account analytics |
+| DELETE | `/api/scans` | Required | Delete the account's scan history |
+| GET | `/api/health` | Public | Service and database health |
 
-The POST `/api/analyze` endpoint validates the submitted URL, runs the heuristic engine on the server, and stores the result using parameterized SQL. Requests are JSON-limited and API-rate-limited.
+## Database hosting and deployment
+The application does not depend on a Render-managed database. It accepts any reachable PostgreSQL connection string, so the database can be hosted separately (for example, on Neon) while the Node application runs on Render.
 
-## Deploy to Render
-The repository includes `render.yaml`. In Render, choose **New → Blueprint**, connect this repository, and approve creation of:
-- `linklens` — Node web service that builds the Vite app and serves it through Express.
-- `linklens-db` — PostgreSQL database connected through Render's generated `DATABASE_URL`.
+The repository's `render.yaml` creates the web service and asks for two environment variables:
+- `DATABASE_URL`: paste the connection string from your external PostgreSQL provider.
+- `JWT_SECRET`: generated automatically by Render's Blueprint configuration.
 
-The web service uses `npm install && npm run build`, starts with `npm start`, and exposes `/api/health` as its health check. No manual database URL or secret needs to be committed to GitHub.
+To deploy, create a Render Blueprint from this repository, provide the external database connection string when prompted, and deploy. The web service builds the Vite frontend and serves it from Express. No database credentials or secrets belong in GitHub.
 
-## How the analysis works and limitations
-The Express API parses the submitted URL and applies explainable pattern checks. It does **not** visit, fetch, crawl, or verify the destination website, and it does not query DNS, WHOIS, certificate transparency, blocklists, malware feeds, or reputation services. A low score is not proof that a site is safe; a high score is not proof of malicious intent. HTTPS only indicates encrypted transport. Keyword and brand checks can produce false positives and false negatives.
+## Tests
+Run the analyzer test suite and production build:
+```bash
+npm test
+npm run build
+``
+A GitHub Actions workflow runs both checks for pushes and pull requests.
 
-Scan history is stored in the shared PostgreSQL database. This version does not include user accounts, so scans are shared by everyone using this deployment. Do not submit private URLs containing access tokens or other secrets.
+## Analysis methodology and limitations
+The API parses the supplied URL and checks visible URL characteristics. It does not open, crawl, fetch, or verify the destination website. It does not currently query DNS, WHOIS, certificate transparency, malware feeds, or third-party reputation services. A Low result is not proof that a site is safe, and a High result is not proof of malicious intent. HTTPS only indicates encrypted transport. Pattern checks can produce false positives and false negatives.
 
-Never enter passwords, payment information, or sensitive data into a site solely because LinkLens reports a low risk score.
+Do not submit private URLs containing access tokens or other secrets. Do not enter passwords, payment information, or sensitive data into a site solely because LinkLens reports a low-risk score.
 
 ## Project structure
 ```
 linklens/
-├── shared/analyzer.js
+├── .github/workflows/ci.yml
 ├── database/schema.sql
 ├── server/index.js
+├── shared/analyzer.js
+├── tests/analyzer.test.js
 ├── src/
 │   ├── analyzer.js
 │   ├── App.jsx
