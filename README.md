@@ -38,10 +38,10 @@ The API creates the `scans` table and index automatically at startup. The SQL de
 |---|---|---|
 | GET | `/api/health` | API and database health |
 | GET | `/api/scans?limit=8` | Most recent scans (maximum 50) |
-| POST | `/api/scans` | Persist an analysis result |
+| POST | `/api/analyze` | Analyze a URL on the server and persist the result |
 | DELETE | `/api/scans` | Clear stored scan history |
 
-The POST endpoint validates the result shape and URL before inserting parameterized SQL. Requests are JSON-limited and API-rate-limited.
+The POST `/api/analyze` endpoint validates the submitted URL, runs the heuristic engine on the server, and stores the result using parameterized SQL. Requests are JSON-limited and API-rate-limited.
 
 ## Deploy to Render
 The repository includes `render.yaml`. In Render, choose **New → Blueprint**, connect this repository, and approve creation of:
@@ -51,7 +51,7 @@ The repository includes `render.yaml`. In Render, choose **New → Blueprint**, 
 The web service uses `npm install && npm run build`, starts with `npm start`, and exposes `/api/health` as its health check. No manual database URL or secret needs to be committed to GitHub.
 
 ## How the analysis works and limitations
-The browser parses the submitted URL and applies explainable pattern checks. It does **not** visit, fetch, crawl, or verify the destination website, and it does not query DNS, WHOIS, certificate transparency, blocklists, malware feeds, or reputation services. A low score is not proof that a site is safe; a high score is not proof of malicious intent. HTTPS only indicates encrypted transport. Keyword and brand checks can produce false positives and false negatives.
+The Express API parses the submitted URL and applies explainable pattern checks. It does **not** visit, fetch, crawl, or verify the destination website, and it does not query DNS, WHOIS, certificate transparency, blocklists, malware feeds, or reputation services. A low score is not proof that a site is safe; a high score is not proof of malicious intent. HTTPS only indicates encrypted transport. Keyword and brand checks can produce false positives and false negatives.
 
 Scan history is stored in the shared PostgreSQL database. This version does not include user accounts, so scans are shared by everyone using this deployment. Do not submit private URLs containing access tokens or other secrets.
 
@@ -60,6 +60,7 @@ Never enter passwords, payment information, or sensitive data into a site solely
 ## Project structure
 ```
 linklens/
+├── shared/analyzer.js
 ├── database/schema.sql
 ├── server/index.js
 ├── src/
