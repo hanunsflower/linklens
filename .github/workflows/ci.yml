@@ -20,6 +20,8 @@ jobs:
         run: npm install
       - name: Check backend syntax
         run: npm run check:server
+      - name: Lint source files
+        run: npm run lint
       - name: Run analyzer tests
         run: npm test
       - name: Build production frontend
