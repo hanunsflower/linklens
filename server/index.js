@@ -22,7 +22,7 @@ if (!process.env.DATABASE_URL || !jwtSecret || jwtSecret.length < 32) {
 }
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ...(isProduction ? { ssl: { rejectUnauthorized: false } } : {}),
+  ...(isProduction ? { ssl: { rejectUnauthorized: true } } : {}),
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
