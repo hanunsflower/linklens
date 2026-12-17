@@ -15,8 +15,8 @@ const port = Number(process.env.PORT) || 4000
 const here = path.dirname(fileURLToPath(import.meta.url))
 const isProduction = process.env.NODE_ENV === 'production'
 const jwtSecret = process.env.JWT_SECRET
-if (!process.env.DATABASE_URL || !jwtSecret) {
-  console.error('DATABASE_URL and JWT_SECRET environment variables are required.')
+if (!process.env.DATABASE_URL || !jwtSecret || jwtSecret.length < 32) {
+  console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.')
   process.exit(1)
 }
 const pool = new Pool({
@@ -134,6 +134,29 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
   } catch (error) {
     console.error('Login failed:', error.message)
     res.status(500).json({ error: 'Could not sign in. Please try again.' })
+  }
+})
+
+app.post('/api/auth/change-password', requireAuth, authLimiter, async (req, res) => {
+  const currentPassword = req.body?.currentPassword
+  const newPassword = req.body?.newPassword
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
+      newPassword.length < 8 || newPassword.length > 72) {
+    return res.status(400).json({ error: 'Enter your current password and a new password between 8 and 72 characters.' })
+  }
+  try {
+    const { rows } = await pool.query('SELECT id, email, password_hash FROM users WHERE id = $1', [req.user.sub])
+    const user = rows[0]
+    if (!user || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+      return res.status(401).json({ error: 'Your current password is incorrect.' })
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 12)
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, user.id])
+    setSession(res, user)
+    res.json({ message: 'Your password has been updated.' })
+  } catch (error) {
+    console.error('Password change failed:', error.message)
+    res.status(500).json({ error: 'Could not update your password. Please try again.' })
   }
 })
 
