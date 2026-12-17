@@ -75,3 +75,9 @@
   .learning-card{min-height:0;padding:18px}
   .settings-security{grid-column:auto}
 }
+
+.settings-password-form{display:grid;gap:12px;margin-top:17px}
+.settings-password-form label{display:grid;gap:7px;color:#bdc9d8;font-size:10px;font-weight:700}
+.settings-password-form input{height:42px;border:1px solid #2b3b50;border-radius:7px;background:#0b1421;color:#eaf3fb;padding:0 11px;outline:none;font-size:11px}
+.settings-password-form input:focus{border-color:#4eafc0;box-shadow:0 0 0 3px #55c7d014}
+.password-success{display:flex;align-items:center;gap:7px;color:#6fdbad;font-size:10px}
