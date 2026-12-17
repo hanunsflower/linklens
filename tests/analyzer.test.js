@@ -61,3 +61,29 @@ test('returns deterministic score bands for the same input shape', () => {
   assert.equal(result.risk, 'High')
   assert.ok(result.score >= 0 && result.score <= 100)
 })
+
+test('flags deeply nested subdomains', () => {
+  const result = analyzeUrl('https://a.b.c.d.example.com')
+  assert.equal(result.checks.find(check => check.id === 'subdomains').severity, 'warning')
+})
+
+test('flags Punycode hostnames for careful review', () => {
+  const result = analyzeUrl('https://xn--pple-43d.com')
+  assert.equal(result.checks.find(check => check.id === 'punycode').severity, 'warning')
+})
+
+test('identifies percent-encoded path characters', () => {
+  const result = analyzeUrl('https://example.com/%2Faccount%3Fnext')
+  assert.equal(result.checks.find(check => check.id === 'encoding').severity, 'warning')
+})
+
+test('rejects URLs longer than the supported input limit', () => {
+  const result = analyzeUrl('https://example.com/' + 'a'.repeat(2050))
+  assert.equal(result.valid, false)
+})
+
+test('a plain HTTPS example scores better than a pattern-heavy HTTP URL', () => {
+  const normal = analyzeUrl('https://example.com')
+  const suspicious = analyzeUrl('http://192.0.2.1/login/verify')
+  assert.ok(normal.score > suspicious.score)
+})
