@@ -174,6 +174,63 @@ app.post('/api/analyze', requireAuth, async (req, res) => {
   }
 })
 
+const aiLimiter = rateLimit({ windowMs: 60 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false })
+
+app.post('/api/ai/explain', requireAuth, aiLimiter, async (req, res) => {
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(503).json({ error: 'AI explanations are not configured yet. The core LinkLens analyzer works without AI.' })
+  }
+  const analysis = req.body?.analysis
+  if (!analysis || !['Low', 'Moderate', 'High'].includes(analysis.risk) ||
+      !Number.isInteger(analysis.score) || !Array.isArray(analysis.checks) ||
+      analysis.checks.length > 20) {
+    return res.status(400).json({ error: 'A valid analysis report is required.' })
+  }
+
+  const signals = analysis.checks.map(check => ({
+    check: String(check.label || '').slice(0, 100),
+    status: String(check.severity || '').slice(0, 20),
+    finding: String(check.detail || '').slice(0, 400),
+    recommendation: String(check.recommendation || '').slice(0, 300)
+  }))
+  const prompt = [
+    'You are an educational cybersecurity assistant explaining a URL-pattern report.',
+    'Explain the provided findings in plain, calm language for a non-expert.',
+    'Do not claim the website is safe or malicious. Do not infer facts not present in the checks.',
+    'Explain that this is heuristic URL-string analysis, not a reputation scan or malware test.',
+    'Give 3 practical next steps. Keep the response under 220 words.',
+    'Do not ask the user to open the URL or enter credentials.',
+    JSON.stringify({ indicatorScore: analysis.score, riskBand: analysis.risk, checks: signals })
+  ].join('\n')
+
+  try {
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
+        }),
+        signal: AbortSignal.timeout(20000)
+      }
+    )
+    const data = await response.json()
+    if (!response.ok) {
+      console.error('Gemini explanation request failed:', response.status, data?.error?.message || 'Unknown provider error')
+      return res.status(502).json({ error: 'The AI explanation service is temporarily unavailable.' })
+    }
+    const explanation = data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n').trim()
+    if (!explanation) return res.status(502).json({ error: 'The AI service returned an empty explanation. Please try again.' })
+    res.json({ explanation, model })
+  } catch (error) {
+    console.error('AI explanation request failed:', error.message)
+    res.status(504).json({ error: 'The AI explanation timed out. Please try again.' })
+  }
+})
+
 app.get('/api/scans', requireAuth, async (req, res) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100)
   try {
