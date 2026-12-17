@@ -1,5 +1,5 @@
 const SHORTENERS = new Set(['bit.ly','tinyurl.com','t.co','ow.ly','is.gd','buff.ly','rebrand.ly','cutt.ly','shorturl.at','rb.gy'])
-const SUSPICIOUS_WORDS = ['login','log-in','signin','sign-in','verify','verification','update','secure','account','password','wallet',' ಬ್ಯಾಂk','banking','confirm','authentication','billing','invoice','recover','suspended','unlock','limited','gift','prize']
+const SUSPICIOUS_WORDS = ['login','log-in','signin','sign-in','verify','verification','update','secure','account','password','wallet','bank','banking','confirm','authentication','billing','invoice','recover','suspended','unlock','limited','gift','prize']
 const BRAND_BAIT = ['paypal','appleid','microsoft','google','amazon','netflix','facebook','instagram','whatsapp','binance']
 
 function getHost(url) {
