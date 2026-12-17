@@ -30,6 +30,9 @@ LinkLens is a full-stack security-awareness application for inspecting suspiciou
 
 ## Architecture
 
+See [the architecture notes](docs/architecture.md), [API reference](docs/api.md), and [portfolio case study](docs/portfolio-case-study.md) for the system diagrams, data model, endpoint contracts, and engineering decisions.
+
+
 1. The user signs in and receives a signed HTTP-only session cookie.
 2. The frontend sends the submitted URL to the authenticated Express API.
 3. The backend validates and analyzes the URL string using the shared heuristic engine.
@@ -124,7 +127,7 @@ GitHub Actions runs these checks for pushes and pull requests to `main`.
 
 The analyzer evaluates the URL string and checks visible characteristics. It does not open, crawl, fetch, or verify the destination website. It does not currently query DNS, WHOIS, certificate transparency, malware feeds, or third-party reputation services.
 
-The indicator score is heuristic, not a probability. A Low result is not proof that a site is safe, and a High result is not proof of malicious intent. HTTPS only indicates encrypted transport. Pattern checks can produce false positives and false negatives. AI explanations are educational and can also be inaccurate; they do not change the score.
+The indicator score is heuristic, not a probability. A Low result is not proof that a site is safe, and a High result is not proof of malicious intent. The account workflow does not yet include email verification, password-reset email, or multi-factor authentication. HTTPS only indicates encrypted transport. Pattern checks can produce false positives and false negatives. AI explanations are educational and can also be inaccurate; they do not change the score.
 
 Do not submit private URLs containing access tokens or other secrets. Never enter passwords, payment information, or sensitive data into a site solely because LinkLens reports a low-risk score.
 
@@ -133,6 +136,11 @@ Do not submit private URLs containing access tokens or other secrets. Never ente
 ```
 linklens/
 ├── .github/workflows/ci.yml
+├── docs/
+│   ├── api.md
+│   ├── architecture.md
+│   └── portfolio-case-study.md
+├── SECURITY.md
 ├── database/schema.sql
 ├── server/index.js
 ├── shared/analyzer.js
