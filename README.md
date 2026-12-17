@@ -9,7 +9,9 @@ LinkLens is a full-stack security-awareness application for inspecting URL patte
 - Personal dashboard metrics for total scans, high-risk findings, moderate-risk findings, and unique domains.
 - Searchable scan history and CSV export.
 - Rate-limited API routes, Helmet security headers, JSON request limits, parameterized SQL, and database indexes.
-- Responsive dashboard and a dedicated sign-in / registration experience.
+- Five workspace views: dashboard, URL analyzer, scan history, security guide, and account settings.
+- Password changes, personal scan deletion, CSV export, and risk-distribution metrics.
+- Optional consent-based Gemini explanations. The full URL is not sent to Gemini; only summarized check findings are shared.
 
 ## Architecture
 | Layer | Technology | Responsibility |
@@ -44,22 +46,28 @@ The API creates the required tables and indexes at startup. The canonical SQL is
 |---|---|---|---|
 | POST | `/api/auth/register` | Public | Create an account |
 | POST | `/api/auth/login` | Public | Sign in |
+| POST | `/api/auth/change-password` | Required | Change password |
 | GET | `/api/auth/me` | Required | Get current account |
 | POST | `/api/auth/logout` | Session cookie | Sign out |
 | POST | `/api/analyze` | Required | Analyze and save a URL |
+| POST | `/api/ai/explain` | Required | Optional AI explanation of check findings |
 | GET | `/api/scans` | Required | Get the account's recent scans |
 | GET | `/api/dashboard` | Required | Get account analytics |
 | DELETE | `/api/scans` | Required | Delete the account's scan history |
 | GET | `/api/health` | Public | Service and database health |
 
 ## Database hosting and deployment
+For local development, `docker compose up --build` starts the application and PostgreSQL together; open `http://localhost:4000`. The Compose credentials are for local development only.
+
 The application does not depend on a Render-managed database. It accepts any reachable PostgreSQL connection string, so the database can be hosted separately (for example, on Neon) while the Node application runs on Render.
 
 The repository's `render.yaml` creates the web service and asks for two environment variables:
 - `DATABASE_URL`: paste the connection string from your external PostgreSQL provider.
 - `JWT_SECRET`: generated automatically by Render's Blueprint configuration.
 
-To deploy, create a Render Blueprint from this repository, provide the external database connection string when prompted, and deploy. The web service builds the Vite frontend and serves it from Express. No database credentials or secrets belong in GitHub.
+To deploy, create a Render Blueprint from this repository, provide the external database connection string when prompted, and deploy. The web service builds the Vite frontend and serves it from Express. To enable optional AI explanations, add `GEMINI_API_KEY` to the Render service environment variables. `GEMINI_MODEL` defaults to `gemini-2.5-flash` and can be overridden. The key stays on the server and must never be placed in frontend code or committed to GitHub. Users must explicitly consent before the app sends summarized findings (not the submitted URL) to Gemini. If no key is configured, all core features continue to work.
+
+No database credentials or secrets belong in GitHub.
 
 ## Tests
 Run the analyzer test suite and production build:
@@ -78,6 +86,8 @@ Do not submit private URLs containing access tokens or other secrets. Do not ent
 ```
 linklens/
 ├── .github/workflows/ci.yml
+├── Dockerfile
+├── docker-compose.yml
 ├── database/schema.sql
 ├── server/index.js
 ├── shared/analyzer.js
