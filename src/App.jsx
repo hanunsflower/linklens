@@ -106,6 +106,7 @@ function App() {
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' })
     setUser(null)
+    localStorage.removeItem(HISTORY_KEY)
     setHistory([])
     setResult(null)
     setValue('')
@@ -122,6 +123,7 @@ function App() {
     setResult(null)
     setAiExplanation('')
     setAiError('')
+    setAiConsent(false)
     setScanning(true)
     try {
       const response = await fetch('/api/analyze', {
@@ -164,6 +166,7 @@ function App() {
 
   function clearHistory() {
     if (!window.confirm('Delete all scan history from your LinkLens account? This cannot be undone.')) return
+    localStorage.removeItem(HISTORY_KEY)
     setHistory([])
     fetch('/api/scans', { method: 'DELETE' }).then(() => refreshWorkspace()).catch(() => {})
   }
@@ -289,7 +292,7 @@ function App() {
         </section> : <section className="empty-state"><div className="empty-visual"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="empty-shield"><ShieldCheck size={36}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/></div><h2>Your next link, <em>decoded.</em></h2><p>Run an analysis to reveal the signals hiding in a URL.<br/>No destination website is visited. Scan history is saved to your account-free workspace.</p><div className="empty-points"><span><LockKeyhole size={14}/> Local checks</span><span><Activity size={14}/> Persistent scan history</span><span><BadgeCheck size={14}/> Transparent results</span></div></section>)}
 
         {(currentPage==='dashboard' || currentPage==='history') && <section className="history-section" id="history"><div className="section-head history-heading"><div><div className="eyebrow">YOUR RECENT ACTIVITY</div><h2>Scan history <span className="history-count">{history.length}</span></h2></div>{history.length>0&&<div className="history-actions"><button className="text-btn" onClick={exportHistory}><Download size={14}/> Export CSV</button><button className="text-btn" onClick={clearHistory}><Trash2 size={14}/> Clear history</button></div>}</div>
-          {history.length ? <div className="history-table"><label className="history-search"><Search size={15}/><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Search by domain or risk level…"/></label><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{(currentPage==='history'?filteredHistory:shownHistory).map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input);setResult(item);setError('');setActiveTab('overview');setCurrentPage('analyzer');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{filteredHistory.length===0&&<div className="history-empty">No scans match that search.</div>}{filteredHistory.length>4&&<button className="show-history" onClick={()=>setShowAll(!showAll)}>{showAll?'Show less':'Show all scans'} <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
+          {history.length ? <div className="history-table"><label className="history-search"><Search size={15}/><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Search by domain or risk level…"/></label><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{(currentPage==='history'?filteredHistory:shownHistory).map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input);setResult(item);setError('');setActiveTab('overview');setCurrentPage('analyzer');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{filteredHistory.length===0&&<div className="history-empty">No scans match that search.</div>}{currentPage==='dashboard'&&filteredHistory.length>4&&<button className="show-history" onClick={()=>setCurrentPage('history')}>View full history <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
         </section>}
         {currentPage==='learn' && <section className="learning-grid">
           <article className="learning-card learning-feature"><span className="learning-number">01 / VERIFY THE DESTINATION</span><h2>Read the domain, not the display name.</h2><p>Attackers can place a familiar brand in a subdomain, path, or query string. Focus on the registered domain immediately before the final suffix, and compare it with the organization's official address.</p><div className="learning-example"><span>Suspicious pattern</span><code>paypal.account-check.example.net</code><small>The actual registered domain is example.net, not PayPal.</small></div></article>
