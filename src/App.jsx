@@ -5,6 +5,9 @@ import { SAMPLE_URLS } from './analyzer.js'
 const riskTone = risk => risk === 'Low' ? 'low' : risk === 'Moderate' ? 'medium' : 'high'
 const IconFor = ({ severity }) => severity === 'pass' ? <CheckCircle2 size={17}/> : severity === 'warning' ? <AlertTriangle size={17}/> : <ShieldAlert size={17}/>
 
+const PAGE_PATHS = { dashboard: '/dashboard', analyzer: '/analyzer', history: '/history', learn: '/learn', settings: '/settings' }
+const pageFromPath = () => Object.keys(PAGE_PATHS).find(page => PAGE_PATHS[page] === window.location.pathname) || 'dashboard'
+
 function App() {
   const [value, setValue] = useState('')
   const [result, setResult] = useState(null)
@@ -14,7 +17,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('overview')
   const [copied, setCopied] = useState(false)
   const [historyQuery, setHistoryQuery] = useState('')
-  const [currentPage, setCurrentPage] = useState('dashboard')
+  const [currentPage, setCurrentPageState] = useState(pageFromPath)
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authMode, setAuthMode] = useState('login')
@@ -33,6 +36,19 @@ function App() {
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [passwordMessage, setPasswordMessage] = useState('')
   const [passwordError, setPasswordError] = useState('')
+
+  function navigateTo(page) {
+    setCurrentPageState(page)
+    const nextPath = PAGE_PATHS[page] || PAGE_PATHS.dashboard
+    if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath)
+  }
+
+  useEffect(() => {
+    const syncPage = () => setCurrentPageState(pageFromPath())
+    if (window.location.pathname === '/') window.history.replaceState({}, '', PAGE_PATHS.dashboard)
+    window.addEventListener('popstate', syncPage)
+    return () => window.removeEventListener('popstate', syncPage)
+  }, [])
 
   async function refreshWorkspace() {
     const [historyResponse, statsResponse] = await Promise.all([
@@ -234,7 +250,7 @@ function App() {
         <span className="brand-mark"><Radar size={21}/></span><span>link<span className="brand-light">lens</span><small>URL INTELLIGENCE</small></span>
       </a>
       <div className="side-label">WORKSPACE</div>
-      <button className={`side-link ${currentPage==='dashboard'?'active':''}`} onClick={()=>setCurrentPage('dashboard')}><Activity size={17}/> Dashboard</button>
+      <button className={`side-link ${currentPage==='dashboard'?'active':''}`} onClick={()=>navigateTo('dashboard')}><Activity size={17}/> Dashboard</button>
       <button className={`side-link ${currentPage==='analyzer'?'active':''}`} onClick={()=>setCurrentPage('analyzer')}><ScanSearch size={17}/> URL Analyzer</button>
       <button className={`side-link ${currentPage==='history'?'active':''}`} onClick={()=>setCurrentPage('history')}><History size={17}/> Scan history</button>
       <div className="side-label side-label-secondary">RESOURCES</div>
