@@ -28,6 +28,11 @@ function App() {
   const [aiBusy, setAiBusy] = useState(false)
   const [aiExplanation, setAiExplanation] = useState('')
   const [aiError, setAiError] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [passwordMessage, setPasswordMessage] = useState('')
+  const [passwordError, setPasswordError] = useState('')
 
   async function refreshWorkspace() {
     const [historyResponse, statsResponse] = await Promise.all([
@@ -72,6 +77,29 @@ function App() {
       setAuthError(error.message)
     } finally {
       setAuthBusy(false)
+    }
+  }
+
+  async function changePassword(event) {
+    event.preventDefault()
+    setPasswordBusy(true)
+    setPasswordMessage('')
+    setPasswordError('')
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not update password.')
+      setCurrentPassword('')
+      setNewPassword('')
+      setPasswordMessage(data.message)
+    } catch (error) {
+      setPasswordError(error.message)
+    } finally {
+      setPasswordBusy(false)
     }
   }
 
@@ -274,7 +302,7 @@ function App() {
         {currentPage==='settings' && <section className="settings-grid">
           <article className="settings-card"><span className="card-kicker">PROFILE</span><div className="settings-profile"><span className="settings-avatar">{user.email.slice(0,1).toUpperCase()}</span><div><h2>{user.email}</h2><p>Personal LinkLens workspace</p></div></div><div className="settings-row"><span>Account email</span><strong>{user.email}</strong></div><div className="settings-row"><span>Account ID</span><strong>#{user.id}</strong></div><div className="settings-row"><span>Member since</span><strong>{new Date(user.created_at).toLocaleDateString()}</strong></div></article>
           <article className="settings-card"><span className="card-kicker">DATA & PRIVACY</span><h2>Your data stays scoped to your account.</h2><p className="settings-description">Your scan history is stored in PostgreSQL and is only returned to your signed-in account. You can export it from Scan history or delete it below.</p><div className="settings-row"><span>Saved scan records</span><strong>{dashboardStats.total_scans}</strong></div><button className="text-btn settings-action" onClick={()=>setCurrentPage('history')}><History size={14}/> View scan history</button><button className="text-btn settings-action" onClick={exportHistory}><Download size={14}/> Export available scans</button><button className="danger-action" onClick={clearHistory}><Trash2 size={15}/> Delete all my scan history</button></article>
-          <article className="settings-card settings-security"><span className="card-kicker">SESSION SECURITY</span><h2>Signed-in session</h2><p className="settings-description">LinkLens uses a signed, HTTP-only session cookie. Your password is stored as a one-way bcrypt hash, not as plain text.</p><button className="danger-action" onClick={logout}><LockKeyhole size={15}/> Sign out of this device</button></article>
+          <article className="settings-card settings-security"><span className="card-kicker">SESSION SECURITY</span><h2>Change your password</h2><p className="settings-description">Use a unique password that you do not use on other websites. Passwords are stored as one-way bcrypt hashes.</p><form className="settings-password-form" onSubmit={changePassword}><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength="8" maxLength="72" required value={newPassword} onChange={event=>setNewPassword(event.target.value)} placeholder="At least 8 characters"/></label>{passwordError&&<div className="auth-error"><AlertCircle size={14}/>{passwordError}</div>}{passwordMessage&&<div className="password-success"><CheckCircle2 size={14}/>{passwordMessage}</div>}<button className="ai-button" disabled={passwordBusy}>{passwordBusy?'Updating…':'Update password'}</button></form><button className="danger-action" onClick={logout}><LockKeyhole size={15}/> Sign out of this device</button></article>
         </section>}
         <footer className="footer"><span>LINKLENS <b>·</b> BUILT FOR A MORE AWARE WEB</span><span>Heuristic URL signals only <i/> No destination website is fetched</span></footer>
       </div>
