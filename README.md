@@ -113,6 +113,7 @@ After the service is created, optionally add `GEMINI_API_KEY` in the Render envi
 Run the analyzer tests and production build:
 
 ```bash
+npm run check:server
 npm test
 npm run build
 ```
