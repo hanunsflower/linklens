@@ -134,7 +134,7 @@ function App() {
 
   function exportHistory() {
     const rows = [['URL', 'Domain', 'Risk', 'Score', 'Scanned at'], ...history.map(item => [item.normalized, item.host, item.risk, item.score, item.scannedAt])]
-    const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\\n')
+    const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -174,7 +174,7 @@ function App() {
       <button className="side-link active"><ScanSearch size={17}/> URL Analyzer <span className="live-dot"/></button>
       <button className="side-link" onClick={() => document.getElementById('history')?.scrollIntoView({behavior:'smooth'})}><History size={17}/> Scan history</button>
       <div className="side-bottom">
-        <div className="side-card"><div className="side-card-icon"><ShieldCheck size={18}/></div><div><strong>Privacy first</strong><p>Pattern checks run in your browser. Scan history is saved to PostgreSQL.</p></div></div>
+        <div className="side-card"><div className="side-card-icon"><ShieldCheck size={18}/></div><div><strong>Privacy first</strong><p>Your private workspace stores scans in PostgreSQL. URL checks run on the server.</p></div></div>
         <div className="side-foot"><span className="status-dot"/> SYSTEM OPERATIONAL <span>v1.0.0</span></div>
       </div>
     </aside>
