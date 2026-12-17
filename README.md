@@ -111,7 +111,7 @@ Never commit real environment values or API keys to GitHub. Keep `GEMINI_API_KEY
 
 ## Database and deployment
 
-LinkLens does not require a Render-managed database. The backend accepts any reachable PostgreSQL connection string, allowing the database to be hosted separately (for example, on Neon) while the Node.js web service runs on Render.
+LinkLens does not require a Render-managed database. The backend accepts any reachable PostgreSQL connection string, allowing the database to be hosted separately (for example, on Neon) while the Node.js web service runs on Render. Production mode requires PostgreSQL TLS: it adds `sslmode=require` when missing and rejects an explicit `sslmode=disable`.
 
 The repository includes a Render Blueprint configuration in `render.yaml`. Create a Blueprint from this repository and provide:
 - `DATABASE_URL`: the connection string from your external PostgreSQL provider.
