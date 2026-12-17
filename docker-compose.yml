@@ -20,7 +20,7 @@ services:
       database:
         condition: service_healthy
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       PORT: 4000
       DATABASE_URL: postgresql://linklens:linklens_local_password@database:5432/linklens
       JWT_SECRET: replace-this-local-secret-before-exposing-the-app
