@@ -142,7 +142,7 @@ app.post('/api/auth/change-password', requireAuth, authLimiter, async (req, res)
   const currentPassword = req.body?.currentPassword
   const newPassword = req.body?.newPassword
   if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
-      newPassword.length < 8 || newPassword.length > 72) {
+      newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72) {
     return res.status(400).json({ error: 'Enter your current password and a new password between 8 and 72 characters.' })
   }
   try {
