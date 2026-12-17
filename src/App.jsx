@@ -21,6 +21,7 @@ function App() {
   const [authMode, setAuthMode] = useState('login')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [dashboardStats, setDashboardStats] = useState({ total_scans: 0, high_risk: 0, moderate_risk: 0, low_risk: 0, unique_domains: 0 })
@@ -60,6 +61,10 @@ function App() {
 
   async function submitAuth(event) {
     event.preventDefault()
+    if (authMode === 'register' && authPassword !== authConfirmPassword) {
+      setAuthError('Your passwords do not match.')
+      return
+    }
     setAuthBusy(true)
     setAuthError('')
     try {
@@ -72,6 +77,7 @@ function App() {
       if (!response.ok) throw new Error(data.error || 'Authentication failed.')
       setUser(data.user)
       setAuthPassword('')
+      setAuthConfirmPassword('')
       await refreshWorkspace()
     } catch (error) {
       setAuthError(error.message)
@@ -213,10 +219,11 @@ function App() {
       <form className="auth-form" onSubmit={submitAuth}>
         <label>Email address<input type="email" autoComplete="email" required value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@example.com"/></label>
         <label>Password<input type="password" autoComplete={authMode==='login'?'current-password':'new-password'} minLength="8" required value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+        {authMode==='register' && <label>Confirm password<input type="password" autoComplete="new-password" minLength="8" required value={authConfirmPassword} onChange={e=>setAuthConfirmPassword(e.target.value)} placeholder="Enter your password again"/></label>}
         {authError && <div className="auth-error"><AlertCircle size={15}/>{authError}</div>}
         <button className="auth-submit" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode==='login' ? 'Sign in to LinkLens' : 'Create secure account'} <ArrowRight size={17}/></button>
       </form>
-      <div className="auth-switch">{authMode==='login' ? "New to LinkLens?" : 'Already have an account?'} <button onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setAuthError('')}}>{authMode==='login'?'Create an account':'Sign in'}</button></div>
+      <div className="auth-switch">{authMode==='login' ? "New to LinkLens?" : 'Already have an account?'} <button onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setAuthError('');setAuthConfirmPassword('')}}>{authMode==='login'?'Create an account':'Sign in'}</button></div>
       <div className="auth-assurance"><LockKeyhole size={14}/> Passwords are securely hashed. Your scan history is private to your account.</div>
     </section>
     <aside className="auth-aside"><div className="auth-visual"><div className="auth-visual-ring ring-a"/><div className="auth-visual-ring ring-b"/><div className="auth-visual-core"><Radar size={48}/></div><span className="auth-signal signal-a"/><span className="auth-signal signal-b"/><span className="auth-signal signal-c"/></div><div className="auth-aside-copy"><span>CLARITY BEFORE CURIOSITY</span><h2>Every link tells<br/>a story.</h2><p>Read the signals. Question the patterns. Make more informed decisions online.</p></div><div className="auth-aside-foot">LINKLENS <i/> BUILT FOR A MORE AWARE WEB</div></aside>
