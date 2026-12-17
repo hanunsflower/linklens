@@ -1,0 +1,30 @@
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: linklens
+      POSTGRES_USER: linklens
+      POSTGRES_PASSWORD: linklens_local_password
+    volumes:
+      - linklens_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linklens -d linklens"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://linklens:linklens_local_password@database:5432/linklens
+      JWT_SECRET: replace-this-local-secret-before-exposing-the-app
+    ports:
+      - "4000:4000"
+volumes:
+  linklens_pgdata:
