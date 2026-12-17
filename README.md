@@ -74,7 +74,7 @@ Run the analyzer test suite and production build:
 ```bash
 npm test
 npm run build
-``
+```
 A GitHub Actions workflow runs both checks for pushes and pull requests.
 
 ## Analysis methodology and limitations
