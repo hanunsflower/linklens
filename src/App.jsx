@@ -127,11 +127,11 @@ function App() {
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' })
     setUser(null)
-    localStorage.removeItem(HISTORY_KEY)
     setHistory([])
     setResult(null)
     setValue('')
     setAuthMode('login')
+    navigateTo('dashboard')
   }
 
   function saveHistory(item) {
@@ -208,7 +208,7 @@ function App() {
     catch { setError('Clipboard access is unavailable in this browser.') }
   }
   const filteredHistory = history.filter(item => `${item.host} ${item.input} ${item.risk}`.toLowerCase().includes(historyQuery.toLowerCase()))
-  const shownHistory = showAll ? filteredHistory : filteredHistory.slice(0, 4)
+  const shownHistory = filteredHistory.slice(0, 4)
 
   function exportHistory() {
     const rows = [['URL', 'Domain', 'Risk', 'Score', 'Scanned at'], ...history.map(item => [item.normalized, item.host, item.risk, item.score, item.scannedAt])]
@@ -246,7 +246,7 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <a className="brand" href="#" onClick={e => { e.preventDefault(); setResult(null); setValue(''); setError('') }}>
+      <a className="brand" href="/dashboard" onClick={e => { e.preventDefault(); navigateTo('dashboard'); setResult(null); setValue(''); setError('') }}>
         <span className="brand-mark"><Radar size={21}/></span><span>link<span className="brand-light">lens</span><small>URL INTELLIGENCE</small></span>
       </a>
       <div className="side-label">WORKSPACE</div>
