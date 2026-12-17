@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit'
 import pg from 'pg'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { analyzeUrl } from '../shared/analyzer.js'
 
 const { Pool } = pg
 const app = express()
@@ -42,6 +43,28 @@ app.get('/api/health', async (_req, res) => {
     res.json({ status: 'ok', database: 'connected' })
   } catch {
     res.status(503).json({ status: 'error', database: 'unavailable' })
+  }
+})
+
+app.post('/api/analyze', async (req, res) => {
+  const input = req.body?.url
+  if (typeof input !== 'string' || input.trim().length === 0 || input.length > 2048) {
+    return res.status(400).json({ error: 'Enter a URL containing between 1 and 2048 characters.' })
+  }
+  const analysis = analyzeUrl(input)
+  if (!analysis.valid) return res.status(400).json({ error: analysis.error })
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO scans (normalized_url, host, risk, score, analysis)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING id, created_at`,
+      [analysis.normalized, analysis.host, analysis.risk, analysis.score, JSON.stringify(analysis)]
+    )
+    res.status(201).json({ analysis, scan: rows[0] })
+  } catch (error) {
+    console.error('Could not save analysis:', error.message)
+    res.status(500).json({ error: 'The analysis completed, but it could not be saved.' })
   }
 })
 
