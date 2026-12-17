@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, ExternalLink, Fingerprint, Globe2, History, Link2, LockKeyhole, Radar, RotateCcw, ScanSearch, Shield, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react'
+import { Activity, AlertCircle, AlertTriangle, Download, Search, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, ExternalLink, Fingerprint, Globe2, History, Link2, LockKeyhole, Radar, RotateCcw, ScanSearch, Shield, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react'
 import { SAMPLE_URLS } from './analyzer.js'
 
 const HISTORY_KEY = 'linklens-history-v1'
@@ -16,6 +16,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('overview')
   const [copied, setCopied] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [historyQuery, setHistoryQuery] = useState('')
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authMode, setAuthMode] = useState('login')
@@ -128,7 +129,20 @@ function App() {
     try { await navigator.clipboard.writeText(report); setCopied(true); window.setTimeout(() => setCopied(false), 1800) }
     catch { setError('Clipboard access is unavailable in this browser.') }
   }
-  const shownHistory = showAll ? history : history.slice(0, 4)
+  const filteredHistory = history.filter(item => `${item.host} ${item.input} ${item.risk}`.toLowerCase().includes(historyQuery.toLowerCase()))
+  const shownHistory = showAll ? filteredHistory : filteredHistory.slice(0, 4)
+
+  function exportHistory() {
+    const rows = [['URL', 'Domain', 'Risk', 'Score', 'Scanned at'], ...history.map(item => [item.normalized, item.host, item.risk, item.score, item.scannedAt])]
+    const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'linklens-scan-history.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   if (authLoading) return <div className="auth-loading"><div className="auth-loader"/><span>SECURE WORKSPACE INITIALIZING</span></div>
 
@@ -206,10 +220,10 @@ function App() {
           </div>
         </section> : <section className="empty-state"><div className="empty-visual"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="empty-shield"><ShieldCheck size={36}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/></div><h2>Your next link, <em>decoded.</em></h2><p>Run an analysis to reveal the signals hiding in a URL.<br/>No destination website is visited. Scan history is saved to your account-free workspace.</p><div className="empty-points"><span><LockKeyhole size={14}/> Local checks</span><span><Activity size={14}/> Persistent scan history</span><span><BadgeCheck size={14}/> Transparent results</span></div></section>}
 
-        <section className="history-section" id="history"><div className="section-head history-heading"><div><div className="eyebrow">YOUR RECENT ACTIVITY</div><h2>Scan history <span className="history-count">{history.length}</span></h2></div>{history.length>0&&<button className="text-btn" onClick={clearHistory}><Trash2 size={14}/> Clear history</button>}</div>
-          {history.length ? <div className="history-table"><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{shownHistory.map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input);setResult(item);setError('');setActiveTab('overview');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{history.length>4&&<button className="show-history" onClick={()=>setShowAll(!showAll)}>{showAll?'Show less':'Show all scans'} <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
+        <section className="history-section" id="history"><div className="section-head history-heading"><div><div className="eyebrow">YOUR RECENT ACTIVITY</div><h2>Scan history <span className="history-count">{history.length}</span></h2></div>{history.length>0&&<div className="history-actions"><button className="text-btn" onClick={exportHistory}><Download size={14}/> Export CSV</button><button className="text-btn" onClick={clearHistory}><Trash2 size={14}/> Clear history</button></div>}</div>
+          {history.length ? <div className="history-table"><label className="history-search"><Search size={15}/><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Search by domain or risk level…"/></label><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{shownHistory.map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input);setResult(item);setError('');setActiveTab('overview');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{filteredHistory.length===0&&<div className="history-empty">No scans match that search.</div>}{filteredHistory.length>4&&<button className="show-history" onClick={()=>setShowAll(!showAll)}>{showAll?'Show less':'Show all scans'} <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
         </section>
-        <footer className="footer"><span>LINKLENS <b>·</b> BUILT FOR A MORE AWARE WEB</span><span>Heuristic analysis only <i/> Pattern checks run locally</span></footer>
+        <footer className="footer"><span>LINKLENS <b>·</b> BUILT FOR A MORE AWARE WEB</span><span>Heuristic URL signals only <i/> No destination website is fetched</span></footer>
       </div>
     </main>
   </div>
