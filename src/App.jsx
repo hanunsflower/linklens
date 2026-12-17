@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 import { Activity, AlertCircle, AlertTriangle, Download, Search, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, ExternalLink, Fingerprint, Globe2, History, Link2, LockKeyhole, Radar, RotateCcw, ScanSearch, Shield, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react'
 import { SAMPLE_URLS } from './analyzer.js'
 
-const HISTORY_KEY = 'linklens-history-v1'
-const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') } catch { return [] } }
 const riskTone = risk => risk === 'Low' ? 'low' : risk === 'Moderate' ? 'medium' : 'high'
 const IconFor = ({ severity }) => severity === 'pass' ? <CheckCircle2 size={17}/> : severity === 'warning' ? <AlertTriangle size={17}/> : <ShieldAlert size={17}/>
 
@@ -12,7 +10,7 @@ function App() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
-  const [history, setHistory] = useState(readHistory)
+  const [history, setHistory] = useState([])
   const [activeTab, setActiveTab] = useState('overview')
   const [copied, setCopied] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -42,6 +40,7 @@ function App() {
   }
 
   useEffect(() => {
+    localStorage.removeItem('linklens-history-v1')
     fetch('/api/auth/me')
       .then(response => { if (!response.ok) throw new Error('No active session'); return response.json() })
       .then(data => { setUser(data.user); return refreshWorkspace() })
@@ -82,7 +81,6 @@ function App() {
 
   function saveHistory(item) {
     const next = [item, ...history.filter(old => old.normalized !== item.normalized)].slice(0, 8)
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
     setHistory(next)
   }
   async function scan(target = value) {
@@ -109,7 +107,6 @@ function App() {
     }
   }
   function clearHistory() {
-    localStorage.removeItem(HISTORY_KEY)
     setHistory([])
     fetch('/api/scans', { method: 'DELETE' }).then(() => refreshWorkspace()).catch(() => {})
   }
