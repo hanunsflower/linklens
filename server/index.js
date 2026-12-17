@@ -20,9 +20,16 @@ if (!process.env.DATABASE_URL || !jwtSecret || jwtSecret.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.')
   process.exit(1)
 }
+const databaseUrl = new URL(process.env.DATABASE_URL)
+if (isProduction) {
+  if (databaseUrl.searchParams.get('sslmode') === 'disable') {
+    console.error('Production database connections must use TLS.')
+    process.exit(1)
+  }
+  if (!databaseUrl.searchParams.has('sslmode')) databaseUrl.searchParams.set('sslmode', 'require')
+}
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ...(isProduction ? { ssl: { rejectUnauthorized: true } } : {}),
+  connectionString: databaseUrl.toString(),
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
