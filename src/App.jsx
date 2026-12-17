@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, ExternalLink, Fingerprint, Globe2, History, Link2, LockKeyhole, Radar, RotateCcw, ScanSearch, Shield, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react'
 import { SAMPLE_URLS } from './analyzer.js'
 
@@ -16,19 +16,68 @@ function App() {
   const [activeTab, setActiveTab] = useState('overview')
   const [copied, setCopied] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [authMode, setAuthMode] = useState('login')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [dashboardStats, setDashboardStats] = useState({ total_scans: 0, high_risk: 0, moderate_risk: 0, low_risk: 0, unique_domains: 0 })
+
+  async function refreshWorkspace() {
+    const [historyResponse, statsResponse] = await Promise.all([
+      fetch('/api/scans?limit=20'),
+      fetch('/api/dashboard')
+    ])
+    if (historyResponse.ok) {
+      const data = await historyResponse.json()
+      setHistory(data.scans.map(item => item.analysis))
+    }
+    if (statsResponse.ok) {
+      const data = await statsResponse.json()
+      setDashboardStats(data.stats)
+    }
+  }
 
   useEffect(() => {
-    fetch('/api/scans?limit=8')
-      .then(response => { if (!response.ok) throw new Error('History unavailable'); return response.json() })
-      .then(data => setHistory(data.scans.map(item => item.analysis)))
-      .catch(() => {})
+    fetch('/api/auth/me')
+      .then(response => { if (!response.ok) throw new Error('No active session'); return response.json() })
+      .then(data => { setUser(data.user); return refreshWorkspace() })
+      .catch(() => setUser(null))
+      .finally(() => setAuthLoading(false))
   }, [])
 
-  const stats = useMemo(() => ({
-    scans: history.length,
-    flagged: history.filter(item => item.risk !== 'Low').length,
-    clear: history.filter(item => item.risk === 'Low').length
-  }), [history])
+  async function submitAuth(event) {
+    event.preventDefault()
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      const response = await fetch(`/api/auth/${authMode === 'login' ? 'login' : 'register'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPassword })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Authentication failed.')
+      setUser(data.user)
+      setAuthPassword('')
+      await refreshWorkspace()
+    } catch (error) {
+      setAuthError(error.message)
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' })
+    setUser(null)
+    setHistory([])
+    setResult(null)
+    setValue('')
+    setAuthMode('login')
+  }
 
   function saveHistory(item) {
     const next = [item, ...history.filter(old => old.normalized !== item.normalized)].slice(0, 8)
@@ -51,6 +100,7 @@ function App() {
       setResult(data.analysis)
       setActiveTab('overview')
       saveHistory(data.analysis)
+      refreshWorkspace().catch(() => {})
     } catch (requestError) {
       setError(requestError.message || 'Could not connect to the LinkLens API. Please try again.')
     } finally {
@@ -60,7 +110,7 @@ function App() {
   function clearHistory() {
     localStorage.removeItem(HISTORY_KEY)
     setHistory([])
-    fetch('/api/scans', { method: 'DELETE' }).catch(() => {})
+    fetch('/api/scans', { method: 'DELETE' }).then(() => refreshWorkspace()).catch(() => {})
   }
   async function copyReport() {
     if (!result) return
@@ -80,6 +130,27 @@ function App() {
   }
   const shownHistory = showAll ? history : history.slice(0, 4)
 
+  if (authLoading) return <div className="auth-loading"><div className="auth-loader"/><span>SECURE WORKSPACE INITIALIZING</span></div>
+
+  if (!user) return <div className="auth-page">
+    <div className="auth-orb auth-orb-one"/><div className="auth-orb auth-orb-two"/>
+    <section className="auth-panel">
+      <a className="brand auth-brand" href="#"><span className="brand-mark"><Radar size={21}/></span><span>link<span className="brand-light">lens</span><small>URL INTELLIGENCE</small></span></a>
+      <div className="auth-eyebrow"><span className="status-dot"/> PRIVATE SECURITY WORKSPACE</div>
+      <h1>{authMode === 'login' ? 'Welcome back.' : 'Your security desk.'}<br/><em>{authMode === 'login' ? 'Stay one step ahead.' : 'Start with a clear view.'}</em></h1>
+      <p className="auth-intro">Analyze suspicious links, understand the signals, and keep your scan history in one secure workspace.</p>
+      <form className="auth-form" onSubmit={submitAuth}>
+        <label>Email address<input type="email" autoComplete="email" required value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@example.com"/></label>
+        <label>Password<input type="password" autoComplete={authMode==='login'?'current-password':'new-password'} minLength="8" required value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+        {authError && <div className="auth-error"><AlertCircle size={15}/>{authError}</div>}
+        <button className="auth-submit" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode==='login' ? 'Sign in to LinkLens' : 'Create secure account'} <ArrowRight size={17}/></button>
+      </form>
+      <div className="auth-switch">{authMode==='login' ? "New to LinkLens?" : 'Already have an account?'} <button onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setAuthError('')}}>{authMode==='login'?'Create an account':'Sign in'}</button></div>
+      <div className="auth-assurance"><LockKeyhole size={14}/> Passwords are securely hashed. Your scan history is private to your account.</div>
+    </section>
+    <aside className="auth-aside"><div className="auth-visual"><div className="auth-visual-ring ring-a"/><div className="auth-visual-ring ring-b"/><div className="auth-visual-core"><Radar size={48}/></div><span className="auth-signal signal-a"/><span className="auth-signal signal-b"/><span className="auth-signal signal-c"/></div><div className="auth-aside-copy"><span>CLARITY BEFORE CURIOSITY</span><h2>Every link tells<br/>a story.</h2><p>Read the signals. Question the patterns. Make more informed decisions online.</p></div><div className="auth-aside-foot">LINKLENS <i/> BUILT FOR A MORE AWARE WEB</div></aside>
+  </div>
+
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#" onClick={e => { e.preventDefault(); setResult(null); setValue(''); setError('') }}>
@@ -95,9 +166,11 @@ function App() {
     </aside>
 
     <main className="main">
-      <header className="topbar"><div className="breadcrumb">Security tools <span>/</span> <b>URL analyzer</b></div><div className="top-right"><span className="top-status"><span className="status-dot"/> API + PostgreSQL</span><div className="avatar">LL</div></div></header>
+      <header className="topbar"><div className="breadcrumb">Security tools <span>/</span> <b>URL analyzer</b></div><div className="top-right"><span className="top-status"><span className="status-dot"/> API + PostgreSQL</span><div className="account-chip"><span className="avatar">{user.email.slice(0,1).toUpperCase()}</span><span>{user.email}</span><button onClick={logout} title="Sign out">Sign out</button></div></div></header>
       <div className="content">
         <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> THREAT AWARENESS TOOL</div><h1>See beyond the <em>link.</em></h1><p>Inspect a URL for suspicious patterns before you trust where it leads.</p></div><div className="heading-icon"><Fingerprint size={28}/><span/></div></section>
+
+        <section className="metrics-grid"><article className="metric-card"><span>TOTAL SCANS</span><strong>{dashboardStats.total_scans}</strong><small><Activity size={13}/> Across your workspace</small></article><article className="metric-card"><span>HIGH RISK</span><strong className="metric-danger">{dashboardStats.high_risk}</strong><small><ShieldAlert size={13}/> Requires extra caution</small></article><article className="metric-card"><span>MODERATE RISK</span><strong className="metric-warn">{dashboardStats.moderate_risk}</strong><small><AlertTriangle size={13}/> Review before opening</small></article><article className="metric-card"><span>DOMAINS CHECKED</span><strong>{dashboardStats.unique_domains}</strong><small><Globe2 size={13}/> Unique destinations</small></article></section>
 
         <section className="scan-card">
           <div className="scan-card-top"><div className="scan-title"><span className="scan-icon"><Link2 size={18}/></span><div><h2>Analyze a URL</h2><p>Paste a web address to inspect its characteristics</p></div></div><span className="engine-tag"><Zap size={12}/> HEURISTIC ENGINE</span></div>
