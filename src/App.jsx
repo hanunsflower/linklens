@@ -23,6 +23,10 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [dashboardStats, setDashboardStats] = useState({ total_scans: 0, high_risk: 0, moderate_risk: 0, low_risk: 0, unique_domains: 0 })
+  const [aiConsent, setAiConsent] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiExplanation, setAiExplanation] = useState('')
+  const [aiError, setAiError] = useState('')
 
   async function refreshWorkspace() {
     const [historyResponse, statsResponse] = await Promise.all([
@@ -87,6 +91,8 @@ function App() {
     setValue(target)
     setError('')
     setResult(null)
+    setAiExplanation('')
+    setAiError('')
     setScanning(true)
     try {
       const response = await fetch('/api/analyze', {
@@ -106,6 +112,27 @@ function App() {
       setScanning(false)
     }
   }
+  async function requestAiExplanation() {
+    if (!result || !aiConsent) return
+    setAiBusy(true)
+    setAiError('')
+    setAiExplanation('')
+    try {
+      const response = await fetch('/api/ai/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ analysis: result })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not generate an explanation.')
+      setAiExplanation(data.explanation)
+    } catch (error) {
+      setAiError(error.message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   function clearHistory() {
     setHistory([])
     fetch('/api/scans', { method: 'DELETE' }).then(() => refreshWorkspace()).catch(() => {})
@@ -215,6 +242,14 @@ function App() {
             <div className="check-list">{result.checks.filter(c=>activeTab==='overview'||c.severity!=='pass').map(c=><article className={`check-row ${c.severity}`} key={c.id}><div className="check-status"><IconFor severity={c.severity}/></div><div className="check-copy"><div className="check-name">{c.label}<span className={`mini-tag ${c.severity}`}>{c.severity==='pass'?'PASS':c.severity==='warning'?'REVIEW':'ALERT'}</span></div><p>{c.detail}</p>{c.severity!=='pass'&&<div className="recommendation"><Sparkles size={13}/>{c.recommendation}</div>}</div><span className="points">{c.points ? '+'+c.points+' pts' : '—'}</span></article>)}</div>
             <div className="checks-foot"><Shield size={15}/> A passing check means no matching pattern was found; it does not establish that a URL is safe.</div>
           </div>
+          <section className="ai-card">
+            <div className="ai-card-heading"><span className="ai-icon"><Sparkles size={18}/></span><div><span className="card-kicker">OPTIONAL AI ASSISTANT</span><h3>Understand your findings</h3><p>Get a plain-language explanation of this report and practical next steps.</p></div></div>
+            <label className="ai-consent"><input type="checkbox" checked={aiConsent} onChange={event => setAiConsent(event.target.checked)}/> I agree to send the analysis findings (not the full URL) to Google Gemini for an explanation.</label>
+            <button className="ai-button" disabled={!aiConsent || aiBusy} onClick={requestAiExplanation}>{aiBusy ? 'Generating explanation…' : <><Sparkles size={15}/> Explain with AI</>}</button>
+            {aiError && <div className="input-error"><AlertCircle size={15}/>{aiError}</div>}
+            {aiExplanation && <div className="ai-explanation"><div className="ai-result-label"><BadgeCheck size={14}/> AI-generated educational explanation</div><p>{aiExplanation}</p></div>}
+            <div className="ai-disclaimer">AI explanations can be inaccurate. They do not change the score or determine whether a website is safe. Configure GEMINI_API_KEY on the server to enable this feature.</div>
+          </section>
         </section> : <section className="empty-state"><div className="empty-visual"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="empty-shield"><ShieldCheck size={36}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/></div><h2>Your next link, <em>decoded.</em></h2><p>Run an analysis to reveal the signals hiding in a URL.<br/>No destination website is visited. Scan history is saved to your account-free workspace.</p><div className="empty-points"><span><LockKeyhole size={14}/> Local checks</span><span><Activity size={14}/> Persistent scan history</span><span><BadgeCheck size={14}/> Transparent results</span></div></section>}
 
         <section className="history-section" id="history"><div className="section-head history-heading"><div><div className="eyebrow">YOUR RECENT ACTIVITY</div><h2>Scan history <span className="history-count">{history.length}</span></h2></div>{history.length>0&&<div className="history-actions"><button className="text-btn" onClick={exportHistory}><Download size={14}/> Export CSV</button><button className="text-btn" onClick={clearHistory}><Trash2 size={14}/> Clear history</button></div>}</div>
