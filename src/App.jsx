@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, ExternalLink, Fingerprint, Globe2, History, Link2, LockKeyhole, Radar, RotateCcw, ScanSearch, Shield, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react'
-import { analyzeUrl, SAMPLE_URLS } from './analyzer.js'
+import { SAMPLE_URLS } from './analyzer.js'
 
 const HISTORY_KEY = 'linklens-history-v1'
 const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') } catch { return [] } }
@@ -34,21 +34,28 @@ function App() {
     const next = [item, ...readHistory().filter(old => old.normalized !== item.normalized)].slice(0, 8)
     localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
     setHistory(next)
-    fetch('/api/scans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ analysis: item }) }).catch(() => {})
   }
-  function scan(target = value) {
+  async function scan(target = value) {
     setValue(target)
     setError('')
     setResult(null)
     setScanning(true)
-    window.setTimeout(() => {
-      const analyzed = analyzeUrl(target)
-      setScanning(false)
-      if (!analyzed.valid) { setError(analyzed.error); return }
-      setResult(analyzed)
+    try {
+      const response = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: target })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'The analysis service could not process this URL.')
+      setResult(data.analysis)
       setActiveTab('overview')
-      saveHistory(analyzed)
-    }, 650)
+      saveHistory(data.analysis)
+    } catch (requestError) {
+      setError(requestError.message || 'Could not connect to the LinkLens API. Please try again.')
+    } finally {
+      setScanning(false)
+    }
   }
   function clearHistory() {
     localStorage.removeItem(HISTORY_KEY)
