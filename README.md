@@ -5,7 +5,8 @@ LinkLens is a full-stack security-awareness application for inspecting suspiciou
 ## Product features
 - Account registration, sign-in, sign-out, and password changes.
 - bcrypt password hashing and signed HTTP-only session cookies.
-- Private scan history scoped to the authenticated account.
+- Private scan history scoped to the authenticated account, with saved reports restored after reload.
+- Persistent AI explanations attached to their original scan records.
 - Server-side URL analysis with 12 explainable checks, indicator scoring, signal breakdowns, and recommendations.
 - Personal dashboard with scan totals, risk distribution, and unique-domain metrics.
 - Searchable history, CSV export, and personal history deletion.
@@ -88,6 +89,7 @@ Then open `http://localhost:4000`. The compose file uses sample local-only crede
 | `JWT_SECRET` | Yes | Random secret, minimum 32 characters |
 | `PORT` | No | Server port; defaults to 4000 |
 | `NODE_ENV` | No | Set to `production` when deployed |
+| `DATABASE_SSL` | No | Defaults to TLS in production; set to `false` only for a trusted localhost PostgreSQL service without TLS |
 | `GEMINI_API_KEY` | No | Enables optional AI explanations |
 | `GEMINI_MODEL` | No | Gemini model name; defaults to `gemini-2.5-flash` |
 
@@ -104,14 +106,14 @@ Never commit real environment values or API keys to GitHub. Keep `GEMINI_API_KEY
 | POST | `/api/auth/logout` | Session cookie | Sign out |
 | POST | `/api/auth/change-password` | Required | Change account password |
 | POST | `/api/analyze` | Required | Analyze and save a URL |
-| POST | `/api/ai/explain` | Required + user consent | Generate optional AI explanation |
+| POST | `/api/ai/explain` | Required + user consent | Generate and persist an optional AI explanation for a saved scan |
 | GET | `/api/scans` | Required | Get the account's recent scans |
 | GET | `/api/dashboard` | Required | Get account analytics |
 | DELETE | `/api/scans` | Required | Delete the account's scan history |
 
 ## Database and deployment
 
-LinkLens does not require a Render-managed database. The backend accepts any reachable PostgreSQL connection string, allowing the database to be hosted separately (for example, on Neon) while the Node.js web service runs on Render. Production mode requires PostgreSQL TLS: it adds `sslmode=require` when missing and rejects an explicit `sslmode=disable`.
+LinkLens does not require a Render-managed database. The backend accepts any reachable PostgreSQL connection string, allowing the database to be hosted separately (for example, on Neon) while the Node.js web service runs on Render. PostgreSQL TLS is enabled by default in production. For a trusted cPanel PostgreSQL service on the same host that does not support TLS, set `DATABASE_SSL=false` in the Node.js application's environment variables. Do not disable TLS for a remote database connection over an untrusted network.
 
 The repository includes a Render Blueprint configuration in `render.yaml`. Create a Blueprint from this repository and provide:
 - `DATABASE_URL`: the connection string from your external PostgreSQL provider.
