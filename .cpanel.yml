@@ -1,0 +1,7 @@
+---
+ deployment:
+   tasks:
+     - export DEPLOYPATH=/home/reyhanah/repositories/linklens
+     - /bin/mkdir -p $DEPLOYPATH/tmp
+     - /bin/bash -lc 'cd "$DEPLOYPATH" && npm install && npm run build'
+     - /usr/bin/touch $DEPLOYPATH/tmp/restart.txt
