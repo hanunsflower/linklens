@@ -55,6 +55,13 @@ app.use(helmet({
 }))
 app.use(express.json({ limit: '100kb' }))
 app.use(cookieParser())
+// API responses contain account-specific, frequently changing data. Never let
+// browsers or intermediary caches serve stale scan counts or history.
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  res.set('Pragma', 'no-cache')
+  next()
+})
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }))
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false })
 
@@ -217,7 +224,19 @@ app.post('/api/analyze', requireAuth, async (req, res) => {
        RETURNING id, created_at`,
       [req.user.sub, analysis.normalized, analysis.host, analysis.risk, analysis.score, JSON.stringify(analysis)]
     )
-    res.status(201).json({ analysis: { ...analysis, scanId: rows[0].id }, scan: rows[0] })
+    const stats = await pool.query(`
+      SELECT COUNT(*)::int AS total_scans,
+        COUNT(*) FILTER (WHERE risk = 'High')::int AS high_risk,
+        COUNT(*) FILTER (WHERE risk = 'Moderate')::int AS moderate_risk,
+        COUNT(*) FILTER (WHERE risk = 'Low')::int AS low_risk,
+        COUNT(DISTINCT host)::int AS unique_domains
+      FROM scans WHERE user_id = $1
+    `, [req.user.sub])
+    res.status(201).json({
+      analysis: { ...analysis, scanId: rows[0].id },
+      scan: rows[0],
+      stats: stats.rows[0]
+    })
   } catch (error) {
     console.error('Could not save analysis:', error.message)
     res.status(500).json({ error: 'The analysis completed, but it could not be saved.' })
