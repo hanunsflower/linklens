@@ -47,6 +47,9 @@ erDiagram
     varchar risk
     smallint score
     jsonb analysis
+    text ai_explanation
+    varchar ai_model
+    timestamptz ai_generated_at
     timestamptz created_at
   }
 ```
@@ -56,8 +59,9 @@ erDiagram
 1. The signed-in browser sends a URL string to `POST /api/analyze`.
 2. The API validates the input length and protocol.
 3. The shared analyzer evaluates visible URL characteristics without opening the destination.
-4. The API saves the report under the authenticated user's ID using parameterized SQL.
-5. The browser renders the report and refreshes the personal dashboard.
+4. The API saves the report under the authenticated user's ID using parameterized SQL and returns its database ID.
+5. The browser refreshes account-scoped history and dashboard aggregates from PostgreSQL.
+6. On reload, the latest saved report is restored from the history response.
 
 ## Authentication and data isolation
 
@@ -70,7 +74,7 @@ erDiagram
 
 ## Optional AI explanation
 
-The AI endpoint is disabled unless `GEMINI_API_KEY` is configured. The user must explicitly opt in. LinkLens sends summarized check labels, statuses, findings, and recommendations—not the submitted URL—to the server-side Gemini API. AI output is educational and never changes the heuristic score or safety band.
+The AI endpoint is disabled unless `GEMINI_API_KEY` is configured. The user must explicitly opt in. LinkLens sends summarized check labels, statuses, findings, and recommendations—not the submitted URL—to the server-side Gemini API. The server verifies scan ownership and persists the explanation, model, and generation timestamp on the scan record. Reopening a report retrieves its saved explanation. AI output is educational and never changes the heuristic score or safety band.
 
 ## Security boundaries and limitations
 
