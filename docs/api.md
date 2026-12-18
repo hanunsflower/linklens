@@ -38,10 +38,10 @@ Analyze a URL string and persist the result to the authenticated account.
 { "url": "https://example.com" }
 ```
 
-Returns `201` with `{ "analysis": { ... }, "scan": { "id", "created_at" } }`. The analysis object includes the normalized URL, host, score, risk band, summary, timestamp, and individual checks.
+Returns `201` with the saved scan ID in both `scan.id` and `analysis.scanId`. The analysis object includes the normalized URL, host, score, risk band, summary, timestamp, and individual checks.
 
 ### `GET /api/scans?limit=20`
-Return the most recent scans for the current account. The limit is clamped to 1–100.
+Return the most recent scans for the current account, including each saved analysis and any persisted AI explanation metadata. The limit is clamped to 1–100.
 
 ### `GET /api/dashboard`
 Return per-account aggregate counts: total scans, high-risk scans, moderate-risk scans, low-risk scans, and distinct domains.
@@ -54,7 +54,7 @@ Delete all scan records belonging to the current account. Returns `204`.
 ### `POST /api/ai/explain`
 Requires authentication, explicit user consent in the UI, and server-side `GEMINI_API_KEY` configuration.
 
-The request contains the analysis report. The server extracts and sends summarized check findings to Gemini; it does not send the full submitted URL. Returns `{ "explanation": "...", "model": "..." }`. If AI is not configured, the endpoint returns `503` and the rest of LinkLens remains available.
+Request body: `{ "scanId": 123 }`. The server verifies that the scan belongs to the signed-in account, loads the stored report, and sends only summarized check findings to Gemini—not the submitted URL. A successful explanation is saved to that scan in PostgreSQL and returned with its model and generation timestamp. Repeated requests return the saved explanation rather than generating another one. If AI is not configured, the endpoint returns `503` and the rest of LinkLens remains available.
 
 ## Health
 
