@@ -21,15 +21,15 @@ if (!process.env.DATABASE_URL || !jwtSecret || jwtSecret.length < 32) {
   process.exit(1)
 }
 const databaseUrl = new URL(process.env.DATABASE_URL)
-if (isProduction) {
-  if (databaseUrl.searchParams.get('sslmode') === 'disable') {
-    console.error('Production database connections must use TLS.')
-    process.exit(1)
-  }
-  if (!databaseUrl.searchParams.has('sslmode')) databaseUrl.searchParams.set('sslmode', 'require')
-}
+// TLS is enabled by default in production. Set DATABASE_SSL=false only when
+// connecting to a PostgreSQL server on the same trusted host/network that
+// does not offer TLS (for example, a cPanel localhost database).
+const databaseSsl = process.env.DATABASE_SSL === 'true' ||
+  (process.env.DATABASE_SSL !== 'false' && isProduction)
+databaseUrl.searchParams.delete('sslmode')
 const pool = new Pool({
   connectionString: databaseUrl.toString(),
+  ssl: databaseSsl ? { rejectUnauthorized: true } : false,
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
@@ -105,6 +105,9 @@ async function initializeDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     ALTER TABLE scans ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE scans ADD COLUMN IF NOT EXISTS ai_explanation TEXT;
+    ALTER TABLE scans ADD COLUMN IF NOT EXISTS ai_model VARCHAR(100);
+    ALTER TABLE scans ADD COLUMN IF NOT EXISTS ai_generated_at TIMESTAMPTZ;
     CREATE INDEX IF NOT EXISTS scans_user_created_idx ON scans (user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS scans_host_idx ON scans (host);
   `)
@@ -214,7 +217,7 @@ app.post('/api/analyze', requireAuth, async (req, res) => {
        RETURNING id, created_at`,
       [req.user.sub, analysis.normalized, analysis.host, analysis.risk, analysis.score, JSON.stringify(analysis)]
     )
-    res.status(201).json({ analysis, scan: rows[0] })
+    res.status(201).json({ analysis: { ...analysis, scanId: rows[0].id }, scan: rows[0] })
   } catch (error) {
     console.error('Could not save analysis:', error.message)
     res.status(500).json({ error: 'The analysis completed, but it could not be saved.' })
@@ -227,30 +230,53 @@ app.post('/api/ai/explain', requireAuth, aiLimiter, async (req, res) => {
   if (!process.env.GEMINI_API_KEY) {
     return res.status(503).json({ error: 'AI explanations are not configured yet. The core LinkLens analyzer works without AI.' })
   }
-  const analysis = req.body?.analysis
-  if (!analysis || !['Low', 'Moderate', 'High'].includes(analysis.risk) ||
-      !Number.isInteger(analysis.score) || !Array.isArray(analysis.checks) ||
-      analysis.checks.length > 20) {
-    return res.status(400).json({ error: 'A valid analysis report is required.' })
+
+  const scanId = Number(req.body?.scanId)
+  if (!Number.isSafeInteger(scanId) || scanId < 1) {
+    return res.status(400).json({ error: 'A valid saved scan ID is required.' })
   }
 
-  const signals = analysis.checks.map(check => ({
-    check: String(check.label || '').slice(0, 100),
-    status: String(check.severity || '').slice(0, 20),
-    finding: String(check.detail || '').slice(0, 400),
-    recommendation: String(check.recommendation || '').slice(0, 300)
-  }))
-  const prompt = [
-    'You are an educational cybersecurity assistant explaining a URL-pattern report.',
-    'Explain the provided findings in plain, calm language for a non-expert.',
-    'Do not claim the website is safe or malicious. Do not infer facts not present in the checks.',
-    'Explain that this is heuristic URL-string analysis, not a reputation scan or malware test.',
-    'Give 3 practical next steps. Keep the response under 220 words.',
-    'Do not ask the user to open the URL or enter credentials.',
-    JSON.stringify({ indicatorScore: analysis.score, riskBand: analysis.risk, checks: signals })
-  ].join('\n')
-
   try {
+    // Explain only a report owned by the authenticated account. The server
+    // loads the saved findings instead of trusting client-supplied analysis.
+    const saved = await pool.query(
+      'SELECT analysis, ai_explanation, ai_model, ai_generated_at FROM scans WHERE id = $1 AND user_id = $2',
+      [scanId, req.user.sub]
+    )
+    const scan = saved.rows[0]
+    if (!scan) return res.status(404).json({ error: 'That saved scan could not be found.' })
+    if (scan.ai_explanation) {
+      return res.json({
+        explanation: scan.ai_explanation,
+        model: scan.ai_model,
+        generatedAt: scan.ai_generated_at,
+        cached: true
+      })
+    }
+
+    const analysis = scan.analysis
+    if (!analysis || !['Low', 'Moderate', 'High'].includes(analysis.risk) ||
+        !Number.isInteger(analysis.score) || !Array.isArray(analysis.checks) ||
+        analysis.checks.length > 20) {
+      return res.status(400).json({ error: 'The saved analysis report is invalid.' })
+    }
+
+    const signals = analysis.checks.map(check => ({
+      check: String(check.label || '').slice(0, 100),
+      status: String(check.severity || '').slice(0, 20),
+      finding: String(check.detail || '').slice(0, 400),
+      recommendation: String(check.recommendation || '').slice(0, 300)
+    }))
+    const prompt = [
+      'You are an educational cybersecurity assistant explaining a URL-pattern report.',
+      'Explain the provided findings in plain, calm language for a non-expert.',
+      'Do not claim the website is safe or malicious. Do not infer facts not present in the checks.',
+      'Explain that this is heuristic URL-string analysis, not a reputation scan or malware test.',
+      'Give 3 practical next steps. Keep the response under 220 words.',
+      'Do not ask the user to open the URL or enter credentials.',
+      JSON.stringify({ indicatorScore: analysis.score, riskBand: analysis.risk, checks: signals })
+    ].join('\n')
+
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -271,10 +297,15 @@ app.post('/api/ai/explain', requireAuth, aiLimiter, async (req, res) => {
     }
     const explanation = data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n').trim()
     if (!explanation) return res.status(502).json({ error: 'The AI service returned an empty explanation. Please try again.' })
-    res.json({ explanation, model })
+
+    const persisted = await pool.query(
+      'UPDATE scans SET ai_explanation = $1, ai_model = $2, ai_generated_at = NOW() WHERE id = $3 AND user_id = $4 RETURNING ai_generated_at',
+      [explanation, model, scanId, req.user.sub]
+    )
+    res.json({ explanation, model, generatedAt: persisted.rows[0].ai_generated_at, cached: false })
   } catch (error) {
     console.error('AI explanation request failed:', error.message)
-    res.status(504).json({ error: 'The AI explanation timed out. Please try again.' })
+    res.status(504).json({ error: 'The AI explanation service is temporarily unavailable. Please try again.' })
   }
 })
 
@@ -282,7 +313,7 @@ app.get('/api/scans', requireAuth, async (req, res) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100)
   try {
     const { rows } = await pool.query(
-      'SELECT id, analysis, created_at FROM scans WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
+      'SELECT id, analysis, ai_explanation, ai_model, ai_generated_at, created_at FROM scans WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
       [req.user.sub, limit]
     )
     res.json({ scans: rows })
