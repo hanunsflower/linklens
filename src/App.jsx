@@ -53,8 +53,8 @@ function App() {
 
   async function refreshWorkspace({ restoreLatest = false } = {}) {
     const [historyResponse, statsResponse] = await Promise.all([
-      fetch('/api/scans?limit=100'),
-      fetch('/api/dashboard')
+      fetch('/api/scans?limit=100', { cache: 'no-store' }),
+      fetch('/api/dashboard', { cache: 'no-store' })
     ])
     const historyData = await historyResponse.json().catch(() => ({}))
     const statsData = await statsResponse.json().catch(() => ({}))
@@ -189,6 +189,9 @@ function App() {
       if (!response.ok) throw new Error(data.error || 'The analysis service could not process this URL.')
       const savedAnalysis = { ...data.analysis, scanId: data.scan.id }
       setResult(savedAnalysis)
+      // Use the count calculated by the server after this INSERT so the metric
+      // updates immediately instead of waiting for a second dashboard request.
+      if (data.stats) setDashboardStats(data.stats)
       setAiExplanation('')
       setActiveTab('overview')
       setWorkspaceError('')
