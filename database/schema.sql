@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS scans (
   risk VARCHAR(16) NOT NULL CHECK (risk IN ('Low', 'Moderate', 'High')),
   score SMALLINT NOT NULL CHECK (score BETWEEN 0 AND 100),
   analysis JSONB NOT NULL,
+  ai_explanation TEXT,
+  ai_model VARCHAR(100),
+  ai_generated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
