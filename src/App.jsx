@@ -12,6 +12,7 @@ function App() {
   const [value, setValue] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [workspaceError, setWorkspaceError] = useState('')
   const [scanning, setScanning] = useState(false)
   const [history, setHistory] = useState([])
   const [activeTab, setActiveTab] = useState('overview')
@@ -50,28 +51,61 @@ function App() {
     return () => window.removeEventListener('popstate', syncPage)
   }, [])
 
-  async function refreshWorkspace() {
+  async function refreshWorkspace({ restoreLatest = false } = {}) {
     const [historyResponse, statsResponse] = await Promise.all([
       fetch('/api/scans?limit=100'),
       fetch('/api/dashboard')
     ])
-    if (historyResponse.ok) {
-      const data = await historyResponse.json()
-      setHistory(data.scans.map(item => item.analysis))
+    const historyData = await historyResponse.json().catch(() => ({}))
+    const statsData = await statsResponse.json().catch(() => ({}))
+    if (!historyResponse.ok) throw new Error(historyData.error || 'Could not load your saved scans.')
+    if (!statsResponse.ok) throw new Error(statsData.error || 'Could not load dashboard statistics.')
+
+    const savedScans = (historyData.scans || []).map(item => ({
+      ...item.analysis,
+      scanId: item.id,
+      aiExplanation: item.ai_explanation || '',
+      aiModel: item.ai_model || '',
+      aiGeneratedAt: item.ai_generated_at || null
+    }))
+    setHistory(savedScans)
+    setDashboardStats(statsData.stats || { total_scans: 0, high_risk: 0, moderate_risk: 0, low_risk: 0, unique_domains: 0 })
+
+    // Rehydrate the most recent report from PostgreSQL after a page reload.
+    if (restoreLatest && savedScans.length > 0) {
+      setResult(savedScans[0])
+      setValue(savedScans[0].input || savedScans[0].normalized || '')
+      setAiExplanation(savedScans[0].aiExplanation)
+      setAiError('')
+      setAiConsent(false)
     }
-    if (statsResponse.ok) {
-      const data = await statsResponse.json()
-      setDashboardStats(data.stats)
-    }
+    return savedScans
   }
 
   useEffect(() => {
-    localStorage.removeItem('linklens-history-v1')
-    fetch('/api/auth/me')
-      .then(response => { if (!response.ok) throw new Error('No active session'); return response.json() })
-      .then(data => { setUser(data.user); return refreshWorkspace() })
-      .catch(() => setUser(null))
-      .finally(() => setAuthLoading(false))
+    let active = true
+    async function initializeWorkspace() {
+      localStorage.removeItem('linklens-history-v1')
+      try {
+        const response = await fetch('/api/auth/me')
+        if (!response.ok) return
+        const data = await response.json()
+        if (!active) return
+        setUser(data.user)
+        try {
+          await refreshWorkspace({ restoreLatest: true })
+          if (active) setWorkspaceError('')
+        } catch (workspaceLoadError) {
+          if (active) setWorkspaceError(workspaceLoadError.message)
+        }
+      } catch {
+        if (active) setUser(null)
+      } finally {
+        if (active) setAuthLoading(false)
+      }
+    }
+    initializeWorkspace()
+    return () => { active = false }
   }, [])
 
   async function submitAuth(event) {
@@ -93,7 +127,8 @@ function App() {
       setUser(data.user)
       setAuthPassword('')
       setAuthConfirmPassword('')
-      await refreshWorkspace()
+      setWorkspaceError('')
+      await refreshWorkspace({ restoreLatest: true })
     } catch (error) {
       setAuthError(error.message)
     } finally {
@@ -129,15 +164,13 @@ function App() {
     setUser(null)
     setHistory([])
     setResult(null)
+    setAiExplanation('')
+    setWorkspaceError('')
     setValue('')
     setAuthMode('login')
     navigateTo('dashboard')
   }
 
-  function saveHistory(item) {
-    const next = [item, ...history.filter(old => old.normalized !== item.normalized)].slice(0, 8)
-    setHistory(next)
-  }
   async function scan(target = value) {
     setValue(target)
     setError('')
@@ -154,10 +187,16 @@ function App() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'The analysis service could not process this URL.')
-      setResult(data.analysis)
+      const savedAnalysis = { ...data.analysis, scanId: data.scan.id }
+      setResult(savedAnalysis)
+      setAiExplanation('')
       setActiveTab('overview')
-      saveHistory(data.analysis)
-      refreshWorkspace().catch(() => {})
+      setWorkspaceError('')
+      try {
+        await refreshWorkspace()
+      } catch (workspaceLoadError) {
+        setWorkspaceError(workspaceLoadError.message)
+      }
     } catch (requestError) {
       setError(requestError.message || 'Could not connect to the LinkLens API. Please try again.')
     } finally {
@@ -165,19 +204,23 @@ function App() {
     }
   }
   async function requestAiExplanation() {
-    if (!result || !aiConsent) return
+    if (!result?.scanId || !aiConsent) return
     setAiBusy(true)
     setAiError('')
-    setAiExplanation('')
     try {
       const response = await fetch('/api/ai/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analysis: result })
+        body: JSON.stringify({ scanId: result.scanId })
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Could not generate an explanation.')
       setAiExplanation(data.explanation)
+      setResult(current => current ? { ...current, aiExplanation: data.explanation, aiModel: data.model, aiGeneratedAt: data.generatedAt } : current)
+      setHistory(current => current.map(item => item.scanId === result.scanId
+        ? { ...item, aiExplanation: data.explanation, aiModel: data.model, aiGeneratedAt: data.generatedAt }
+        : item))
+      setAiConsent(false)
     } catch (error) {
       setAiError(error.message)
     } finally {
@@ -187,8 +230,15 @@ function App() {
 
   function clearHistory() {
     if (!window.confirm('Delete all scan history from your LinkLens account? This cannot be undone.')) return
-    setHistory([])
-    fetch('/api/scans', { method: 'DELETE' }).then(() => refreshWorkspace()).catch(() => {})
+    fetch('/api/scans', { method: 'DELETE' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not delete your scan history.')
+        setHistory([])
+        setResult(null)
+        setAiExplanation('')
+        await refreshWorkspace()
+      })
+      .catch(error => setWorkspaceError(error.message))
   }
   async function copyReport() {
     if (!result) return
@@ -266,7 +316,8 @@ function App() {
       <div className="content">
         <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> {({dashboard:'YOUR SECURITY OVERVIEW',analyzer:'THREAT AWARENESS TOOL',history:'YOUR ACTIVITY',learn:'SECURITY KNOWLEDGE',settings:'WORKSPACE PREFERENCES'})[currentPage]}</div><h1>{currentPage==='dashboard'?<>Your security <em>overview.</em></>:currentPage==='analyzer'?<>See beyond the <em>link.</em></>:currentPage==='history'?<>Every scan, <em>in one place.</em></>:currentPage==='learn'?<>Think before you <em>click.</em></>:<>Your account, <em>your control.</em></>}</h1><p>{({dashboard:'A clear view of your link-inspection activity.',analyzer:'Inspect a URL for suspicious patterns before you trust where it leads.',history:'Search, review, and export your personal scan history.',learn:'Practical guidance for recognizing suspicious links and protecting your accounts.',settings:'Manage your profile, data, and workspace security.'})[currentPage]}</p></div><div className="heading-icon"><Fingerprint size={28}/><span/></div></section>
 
-        {currentPage==='dashboard' && <section className="metrics-grid"><article className="metric-card"><span>TOTAL SCANS</span><strong>{dashboardStats.total_scans}</strong><small><Activity size={13}/> Across your workspace</small></article><article className="metric-card"><span>HIGH RISK</span><strong className="metric-danger">{dashboardStats.high_risk}</strong><small><ShieldAlert size={13}/> Requires extra caution</small></article><article className="metric-card"><span>MODERATE RISK</span><strong className="metric-warn">{dashboardStats.moderate_risk}</strong><small><AlertTriangle size={13}/> Review before opening</small></article><article className="metric-card"><span>DOMAINS CHECKED</span><strong>{dashboardStats.unique_domains}</strong><small><Globe2 size={13}/> Unique destinations</small></article></section>}
+        {workspaceError && <div className="input-error"><AlertCircle size={15}/>{workspaceError}</div>}
+        {(currentPage==='dashboard' || currentPage==='analyzer') && <section className="metrics-grid"><article className="metric-card"><span>TOTAL SCANS</span><strong>{dashboardStats.total_scans}</strong><small><Activity size={13}/> Across your workspace</small></article><article className="metric-card"><span>HIGH RISK</span><strong className="metric-danger">{dashboardStats.high_risk}</strong><small><ShieldAlert size={13}/> Requires extra caution</small></article><article className="metric-card"><span>MODERATE RISK</span><strong className="metric-warn">{dashboardStats.moderate_risk}</strong><small><AlertTriangle size={13}/> Review before opening</small></article><article className="metric-card"><span>DOMAINS CHECKED</span><strong>{dashboardStats.unique_domains}</strong><small><Globe2 size={13}/> Unique destinations</small></article></section>}
 
         {currentPage==='dashboard' && <section className="risk-distribution"><div className="distribution-copy"><span>YOUR SECURITY SNAPSHOT</span><strong>Risk distribution</strong><small>Based on all scans in your account</small></div><div className="distribution-visual"><div className="distribution-bar"><i className="bar-low" style={{width: `${dashboardStats.total_scans ? dashboardStats.low_risk / dashboardStats.total_scans * 100 : 0}%`}}/><i className="bar-medium" style={{width: `${dashboardStats.total_scans ? dashboardStats.moderate_risk / dashboardStats.total_scans * 100 : 0}%`}}/><i className="bar-high" style={{width: `${dashboardStats.total_scans ? dashboardStats.high_risk / dashboardStats.total_scans * 100 : 0}%`}}/></div><div className="distribution-legend"><span><i className="legend-low"/>Low <b>{dashboardStats.low_risk}</b></span><span><i className="legend-mid"/>Moderate <b>{dashboardStats.moderate_risk}</b></span><span><i className="legend-high"/>High <b>{dashboardStats.high_risk}</b></span></div></div></section>}
 
@@ -304,16 +355,16 @@ function App() {
           </div>
           <section className="ai-card">
             <div className="ai-card-heading"><span className="ai-icon"><Sparkles size={18}/></span><div><span className="card-kicker">OPTIONAL AI ASSISTANT</span><h3>Understand your findings</h3><p>Get a plain-language explanation of this report and practical next steps.</p></div></div>
-            <label className="ai-consent"><input type="checkbox" checked={aiConsent} onChange={event => setAiConsent(event.target.checked)}/> I agree to send the analysis findings (not the full URL) to Google Gemini for an explanation.</label>
-            <button className="ai-button" disabled={!aiConsent || aiBusy} onClick={requestAiExplanation}>{aiBusy ? 'Generating explanation…' : <><Sparkles size={15}/> Explain with AI</>}</button>
+            {!aiExplanation && <label className="ai-consent"><input type="checkbox" checked={aiConsent} onChange={event => setAiConsent(event.target.checked)}/> I agree to send the analysis findings (not the full URL) to Google Gemini for an explanation.</label>}
+            {!aiExplanation && <button className="ai-button" disabled={!aiConsent || aiBusy || !result.scanId} onClick={requestAiExplanation}>{aiBusy ? 'Generating explanation…' : <><Sparkles size={15}/> Explain with AI</>}</button>}
             {aiError && <div className="input-error"><AlertCircle size={15}/>{aiError}</div>}
-            {aiExplanation && <div className="ai-explanation"><div className="ai-result-label"><BadgeCheck size={14}/> AI-generated educational explanation</div><p>{aiExplanation}</p></div>}
-            <div className="ai-disclaimer">AI explanations can be inaccurate. They do not change the score or determine whether a website is safe. Configure GEMINI_API_KEY on the server to enable this feature.</div>
+            {aiExplanation && <div className="ai-explanation"><div className="ai-result-label"><BadgeCheck size={14}/> AI-generated educational explanation</div><p>{aiExplanation}</p><small>Saved to this scan · Available when you reopen this report.</small></div>}
+            <div className="ai-disclaimer">AI explanations are optional and educational. They do not change the heuristic score or establish whether a website is safe. Configure GEMINI_API_KEY on the server to enable new explanations.</div>
           </section>
         </section> : <section className="empty-state"><div className="empty-visual"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="empty-shield"><ShieldCheck size={36}/></div><span className="orbit-dot dot-one"/><span className="orbit-dot dot-two"/></div><h2>Your next link, <em>decoded.</em></h2><p>Run an analysis to reveal the signals hiding in a URL.<br/>No destination website is visited. Scan history is saved to your private workspace.</p><div className="empty-points"><span><LockKeyhole size={14}/> Local checks</span><span><Activity size={14}/> Persistent scan history</span><span><BadgeCheck size={14}/> Transparent results</span></div></section>)}
 
         {(currentPage==='dashboard' || currentPage==='history') && <section className="history-section" id="history"><div className="section-head history-heading"><div><div className="eyebrow">YOUR RECENT ACTIVITY</div><h2>Scan history <span className="history-count">{history.length}</span></h2></div>{history.length>0&&<div className="history-actions"><button className="text-btn" onClick={exportHistory}><Download size={14}/> Export CSV</button><button className="text-btn" onClick={clearHistory}><Trash2 size={14}/> Clear history</button></div>}</div>
-          {history.length ? <div className="history-table"><label className="history-search"><Search size={15}/><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Search by domain or risk level…"/></label><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{(currentPage==='history'?filteredHistory:shownHistory).map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input);setResult(item);setError('');setActiveTab('overview');navigateTo('analyzer');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{filteredHistory.length===0&&<div className="history-empty">No scans match that search.</div>}{currentPage==='dashboard'&&filteredHistory.length>4&&<button className="show-history" onClick={()=>navigateTo('history')}>View full history <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
+          {history.length ? <div className="history-table"><label className="history-search"><Search size={15}/><input value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Search by domain or risk level…"/></label><div className="history-table-head"><span>DESTINATION</span><span>RISK LEVEL</span><span>INDICATOR SCORE</span><span>TIME</span></div>{(currentPage==='history'?filteredHistory:shownHistory).map((item,i)=><button className="history-item" key={item.normalized+i} onClick={()=>{setValue(item.input || item.normalized);setResult(item);setAiExplanation(item.aiExplanation || '');setAiError('');setAiConsent(false);setError('');setActiveTab('overview');navigateTo('analyzer');window.scrollTo({top:0,behavior:'smooth'})}}><span className="history-domain"><span className="history-globe"><Globe2 size={15}/></span><span><strong>{item.host}</strong><small>{item.input}</small></span></span><span><i className={`history-dot ${riskTone(item.risk)}`}/><b className={`history-risk ${riskTone(item.risk)}`}>{item.risk}</b></span><span className="history-score">{item.score}<small>/100</small></span><span className="history-time">{new Date(item.scannedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}<ArrowUpRight size={13}/></span></button>)}{filteredHistory.length===0&&<div className="history-empty">No scans match that search.</div>}{currentPage==='dashboard'&&filteredHistory.length>4&&<button className="show-history" onClick={()=>navigateTo('history')}>View full history <ChevronDown size={14}/></button>}</div> : <div className="history-empty"><Clock3 size={17}/><span>Your recent scans will appear here.</span></div>}
         </section>}
         {currentPage==='learn' && <section className="learning-grid">
           <article className="learning-card learning-feature"><span className="learning-number">01 / VERIFY THE DESTINATION</span><h2>Read the domain, not the display name.</h2><p>Attackers can place a familiar brand in a subdomain, path, or query string. Focus on the registered domain immediately before the final suffix, and compare it with the organization's official address.</p><div className="learning-example"><span>Suspicious pattern</span><code>paypal.account-check.example.net</code><small>The actual registered domain is example.net, not PayPal.</small></div></article>
